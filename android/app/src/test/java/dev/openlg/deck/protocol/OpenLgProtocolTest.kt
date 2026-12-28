@@ -148,4 +148,35 @@ class OpenLgProtocolTest {
         assertEquals("yt-screen-home-1", roundTrip.first { it.id == "AA:BB:CC:11:22:33" }.ytScreenId)
         assertEquals("", roundTrip.first { it.id == "AA:BB:CC:44:55:66" }.ytScreenId)
     }
+
+    @Test
+    fun backupImport_supportsBothAndroidAndWebBridgeFormats() {
+        val bridgeJson = """
+            {
+              "AA:BB:CC:11:22:33": {
+                "host": "192.168.1.50",
+                "mac": "AA:BB:CC:11:22:33",
+                "nickname": "Living Room",
+                "clientKey": "bridge-key-1",
+                "useTls": true,
+                "youtube": {
+                  "screenId": "yt-bridge-1",
+                  "loungeToken": "tok-b1",
+                  "screenName": "YouTube on TV"
+                }
+              }
+            }
+        """.trimIndent()
+
+        val (restored, count) = TvProfileCodec.importFromJson(emptyList(), bridgeJson, nowMs = 5000L)
+        assertEquals(1, count)
+        assertEquals("AA:BB:CC:11:22:33", restored[0].id)
+        assertEquals("bridge-key-1", restored[0].clientKey)
+        assertEquals("yt-bridge-1", restored[0].ytScreenId)
+
+        val androidBackup = JSONObject().put("profiles", JSONArray(TvProfileCodec.serialize(restored))).toString()
+        val (reimported, count2) = TvProfileCodec.importFromJson(emptyList(), androidBackup, nowMs = 6000L)
+        assertEquals(1, count2)
+        assertEquals("Living Room", reimported[0].nickname)
+    }
 }

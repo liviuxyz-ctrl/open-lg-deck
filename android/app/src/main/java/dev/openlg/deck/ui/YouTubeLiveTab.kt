@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CastConnected
@@ -30,7 +31,6 @@ import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Shield
@@ -439,7 +439,7 @@ internal fun YouTubeLiveTab(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Rounded.QueueMusic, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
                         Text("No videos queued yet. Tap Add video above.", fontSize = 12.sp, color = TextSecondary)
                     }
                 } else {
