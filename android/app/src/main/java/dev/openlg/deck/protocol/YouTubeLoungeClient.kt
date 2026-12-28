@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.FormBody
@@ -161,16 +163,20 @@ private fun parseLoungeChunks(bufferText: String): LoungeChunkResult {
  */
 class YouTubeLoungeClient(private val scope: CoroutineScope) {
     private val http: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(65, TimeUnit.SECONDS)
+        .pingInterval(25, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .build()
 
     private val shortHttp: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .build()
 
     private val metaCache = ConcurrentHashMap<String, YouTubeVideoMeta>()
+    private val bindMutex = Mutex()
     private val ridCounter = AtomicInteger(1)
     private val ofsCounter = AtomicInteger(0)
 
@@ -183,9 +189,9 @@ class YouTubeLoungeClient(private val scope: CoroutineScope) {
     @Volatile var isConnected: Boolean = false
         private set
 
-    private var sid: String = ""
-    private var gsessionid: String = ""
-    private var aid: Int = 0
+    @Volatile private var sid: String = ""
+    @Volatile private var gsessionid: String = ""
+    @Volatile private var aid: Int = 0
     private var queueVideoIds: List<String> = emptyList()
     private var autoplayUpNextVideoId: String? = null
     private var pollJob: Job? = null
@@ -195,6 +201,7 @@ class YouTubeLoungeClient(private val scope: CoroutineScope) {
     val snapshot: StateFlow<YouTubeLiveSnapshot> = _snapshot.asStateFlow()
 
     var onStateChanged: ((YouTubeLiveSnapshot) -> Unit)? = null
+    var onTokenRefreshed: ((String) -> Unit)? = null
 
     fun restoreSaved(screenId: String, loungeToken: String, screenName: String) {
         this.screenId = screenId
@@ -272,6 +279,7 @@ class YouTubeLoungeClient(private val scope: CoroutineScope) {
             val token = data.optJSONArray("screens")?.optJSONObject(0)?.optString("loungeToken").orEmpty()
             require(token.isNotBlank()) { "No loungeToken returned for saved screenId" }
             loungeToken = token
+            onTokenRefreshed?.invoke(token)
             token
         }
     }
@@ -293,57 +301,109 @@ class YouTubeLoungeClient(private val scope: CoroutineScope) {
         return builder.build().toString()
     }
 
-    suspend fun connect(retriedAuth: Boolean = false): YouTubeLiveSnapshot = withContext(Dispatchers.IO) {
-        if (loungeToken.isBlank() && screenId.isNotBlank()) refreshLoungeToken()
+    /**
+     * Performs a serialized BrowserChannel session bind (obtains fresh SID & gsessionid).
+     * When [silent] is true, keeps `connected = true` during seamless background re-bind so
+     * the UI never flashes back to the "Reconnect" screen on routine Google SID rotations!
+     */
+    private suspend fun bindSessionLocked(forceTokenRefresh: Boolean = false): Unit = withContext(Dispatchers.IO) {
+        if ((forceTokenRefresh || loungeToken.isBlank()) && screenId.isNotBlank()) {
+            refreshLoungeToken()
+        }
         require(loungeToken.isNotBlank()) { "Not paired with YouTube TV yet" }
 
-        disconnect()
         sid = ""
         gsessionid = ""
         ridCounter.set(1)
         ofsCounter.set(0)
         aid = 0
 
-        val bindUrl = buildBindUrl(mapOf("RID" to "0"))
-        val req = Request.Builder()
-            .url(bindUrl)
-            .header("User-Agent", YT_UA)
-            .post(FormBody.Builder().add("count", "0").build())
-            .build()
+        suspend fun doInitialBind(allowTokenRetry: Boolean): String {
+            val bindUrl = buildBindUrl(mapOf("RID" to "0"))
+            val req = Request.Builder()
+                .url(bindUrl)
+                .header("User-Agent", YT_UA)
+                .post(FormBody.Builder().add("count", "0").build())
+                .build()
 
-        val initialBody = shortHttp.newCall(req).execute().use { res ->
-            if ((res.code == 401 || res.code == 403) && !retriedAuth && screenId.isNotBlank()) {
-                refreshLoungeToken()
-                return@withContext connect(retriedAuth = true)
+            return shortHttp.newCall(req).execute().use { res ->
+                if ((res.code == 401 || res.code == 403) && allowTokenRetry && screenId.isNotBlank()) {
+                    refreshLoungeToken()
+                    return doInitialBind(allowTokenRetry = false)
+                }
+                if (!res.isSuccessful) error("YouTube Lounge bind failed (HTTP ${res.code})")
+                res.body?.string().orEmpty()
             }
-            if (!res.isSuccessful) error("YouTube Lounge bind failed (HTTP ${res.code})")
-            res.body?.string().orEmpty()
         }
 
+        val initialBody = doInitialBind(allowTokenRetry = !forceTokenRefresh)
         val parsed = parseLoungeChunks(initialBody)
         processEvents(parsed.events)
 
         if (sid.isBlank()) {
             error("YouTube Lounge did not return a session ID (is YouTube open on the TV?)")
         }
+    }
 
-        isConnected = true
-        emitState(_snapshot.value.copy(linked = true, connected = true, screenId = screenId, screenName = screenName))
-        startLongPoll()
+    suspend fun connect(retriedAuth: Boolean = false): YouTubeLiveSnapshot = withContext(Dispatchers.IO) {
+        bindMutex.withLock {
+            pollJob?.cancel()
+            pollJob = null
+            activePollCall?.cancel()
+            activePollCall = null
+
+            bindSessionLocked(forceTokenRefresh = retriedAuth)
+            isConnected = true
+            emitState(_snapshot.value.copy(linked = true, connected = true, screenId = screenId, screenName = screenName))
+            startLongPoll()
+        }
         runCatching { sendCommand("getNowPlaying") }
         _snapshot.value
+    }
+
+    /**
+     * Silently re-binds a fresh SID/gsessionid without unmounting the YouTube Live UI.
+     */
+    suspend fun ensureConnected(): Boolean = withContext(Dispatchers.IO) {
+        if (screenId.isBlank()) return@withContext false
+        if (isConnected && sid.isNotBlank() && pollJob?.isActive == true) {
+            runCatching { sendCommand("getNowPlaying") }
+            return@withContext true
+        }
+        runCatching {
+            bindMutex.withLock {
+                pollJob?.cancel()
+                pollJob = null
+                activePollCall?.cancel()
+                activePollCall = null
+                bindSessionLocked(forceTokenRefresh = false)
+                isConnected = true
+                emitState(_snapshot.value.copy(linked = true, connected = true, screenId = screenId, screenName = screenName))
+                startLongPoll()
+            }
+            runCatching { sendCommand("getNowPlaying") }
+            true
+        }.getOrDefault(false)
     }
 
     private fun startLongPoll() {
         pollJob?.cancel()
         pollJob = scope.launch(Dispatchers.IO) {
+            var consecutiveFailures = 0
             while (isActive && isConnected) {
                 try {
+                    val curSid = sid
+                    val curGsession = gsessionid
+                    if (curSid.isBlank()) {
+                        bindMutex.withLock { bindSessionLocked(forceTokenRefresh = false) }
+                        continue
+                    }
+
                     val pollUrl = buildBindUrl(
                         mapOf(
                             "RID" to "rpc",
-                            "SID" to sid,
-                            "gsessionid" to gsessionid,
+                            "SID" to curSid,
+                            "gsessionid" to curGsession,
                             "CI" to "0",
                             "AID" to aid.toString(),
                             "TYPE" to "xmlhttp",
@@ -355,7 +415,23 @@ class YouTubeLoungeClient(private val scope: CoroutineScope) {
                     activePollCall = call
                     call.execute().use { res ->
                         if (!res.isSuccessful) {
-                            if (res.code == 400 || res.code == 401) {
+                            // Routine SID rotation (400/410) or expired loungeToken (401/403):
+                            // silently refresh & rebind instead of dropping the user back to "Reconnect"!
+                            if (res.code == 400 || res.code == 401 || res.code == 403 || res.code == 410) {
+                                consecutiveFailures++
+                                if (screenId.isNotBlank() && consecutiveFailures <= 4) {
+                                    delay((1000L * consecutiveFailures).coerceAtMost(4000L))
+                                    val rebound = runCatching {
+                                        bindMutex.withLock {
+                                            bindSessionLocked(forceTokenRefresh = res.code == 401 || res.code == 403)
+                                        }
+                                    }.isSuccess
+                                    if (rebound) {
+                                        consecutiveFailures = 0
+                                        runCatching { sendCommand("getNowPlaying") }
+                                    }
+                                    return@use
+                                }
                                 isConnected = false
                                 emitState(_snapshot.value.copy(connected = false))
                                 return@launch
@@ -363,6 +439,7 @@ class YouTubeLoungeClient(private val scope: CoroutineScope) {
                             delay(1500)
                             return@use
                         }
+                        consecutiveFailures = 0
                         val reader = res.body?.charStream() ?: return@use
                         val chunk = CharArray(2048)
                         val buf = StringBuilder()
@@ -380,7 +457,19 @@ class YouTubeLoungeClient(private val scope: CoroutineScope) {
                     }
                 } catch (_: Exception) {
                     if (!isActive || !isConnected) break
-                    delay(2000)
+                    consecutiveFailures++
+                    // After a socket timeout / Wi-Fi hiccup, silently verify & rebind if needed
+                    if (consecutiveFailures >= 2 && screenId.isNotBlank()) {
+                        val rebound = runCatching {
+                            bindMutex.withLock { bindSessionLocked(forceTokenRefresh = false) }
+                        }.isSuccess
+                        if (rebound) {
+                            consecutiveFailures = 0
+                            runCatching { sendCommand("getNowPlaying") }
+                            continue
+                        }
+                    }
+                    delay((1500L * consecutiveFailures).coerceAtMost(5000L))
                 }
             }
         }
@@ -571,11 +660,13 @@ class YouTubeLoungeClient(private val scope: CoroutineScope) {
         retrying: Boolean = false
     ): Unit = withContext(Dispatchers.IO) {
         if ((sid.isBlank() || gsessionid.isBlank() || !isConnected) && screenId.isNotBlank() && !retrying) {
-            connect()
+            ensureConnected()
         }
-        require(sid.isNotBlank() && gsessionid.isNotBlank()) { "YouTube Lounge not connected — link your TV code first" }
+        val curSid = sid
+        val curGsession = gsessionid
+        require(curSid.isNotBlank() && curGsession.isNotBlank()) { "YouTube Lounge not connected — link your TV code first" }
 
-        val url = buildBindUrl(mapOf("SID" to sid, "gsessionid" to gsessionid, "t" to "1"))
+        val url = buildBindUrl(mapOf("SID" to curSid, "gsessionid" to curGsession, "t" to "1"))
         val form = FormBody.Builder()
             .add("count", "1")
             .add("ofs", ofsCounter.getAndIncrement().toString())
@@ -590,8 +681,14 @@ class YouTubeLoungeClient(private val scope: CoroutineScope) {
             .build()
 
         shortHttp.newCall(req).execute().use { res ->
-            if ((res.code == 400 || res.code == 401 || res.code == 403) && !retrying && screenId.isNotBlank()) {
-                connect()
+            if ((res.code == 400 || res.code == 401 || res.code == 403 || res.code == 410) && !retrying && screenId.isNotBlank()) {
+                // Silently rebind a fresh SID/loungeToken without flashing "Disconnected" in the UI!
+                bindMutex.withLock {
+                    bindSessionLocked(forceTokenRefresh = res.code == 401 || res.code == 403)
+                    isConnected = true
+                    emitState(_snapshot.value.copy(linked = true, connected = true, screenId = screenId, screenName = screenName))
+                    if (pollJob?.isActive != true) startLongPoll()
+                }
                 sendCommand(cmd, params, retrying = true)
                 return@withContext
             }

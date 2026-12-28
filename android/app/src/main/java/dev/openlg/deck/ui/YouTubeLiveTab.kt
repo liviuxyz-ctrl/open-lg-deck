@@ -83,6 +83,12 @@ internal fun YouTubeLiveTab(
     var draggingSlider by remember { mutableStateOf(false) }
     var dragPos by remember { mutableFloatStateOf(0f) }
 
+    LaunchedEffect(yt.linked, yt.connected) {
+        if (yt.linked && !yt.connected && !state.ytBusy) {
+            vm.ensureYouTubeConnected()
+        }
+    }
+
     LaunchedEffect(yt.connected, yt.playerState) {
         while (yt.connected && yt.playerState == 1) {
             nowMs = System.currentTimeMillis()

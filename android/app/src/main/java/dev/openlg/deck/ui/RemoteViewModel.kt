@@ -156,6 +156,25 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
             pushEvent("TV", "Disconnected")
         }
 
+        ytClient.onTokenRefreshed = { freshToken ->
+            viewModelScope.launch {
+                val st = _ui.value
+                if (ytClient.screenId.isNotBlank() && (st.activeProfileId.isNotBlank() || st.tvIp.isNotBlank())) {
+                    runCatching {
+                        val (profs, _) = store.upsertProfile(
+                            explicitId = st.activeProfileId,
+                            ip = st.tvIp,
+                            mac = st.tvMac,
+                            ytScreenId = ytClient.screenId,
+                            ytLoungeToken = freshToken,
+                            ytScreenName = ytClient.screenName
+                        )
+                        _ui.update { it.copy(savedProfiles = profs) }
+                    }
+                }
+            }
+        }
+
         ytClient.onStateChanged = { snap ->
             viewModelScope.launch {
                 adGuard.handleSnapshot(
@@ -423,8 +442,14 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         profileHint: SavedTvProfile?,
         silentFail: Boolean
     ): Boolean {
-        // Strictly unlink any previous TV's YouTube Lounge session before switching TVs!
-        ytClient.unlink()
+        // Only unlink previous YouTube Lounge session when switching to a DIFFERENT TV!
+        val keepExistingYt = profileHint != null &&
+            profileHint.ytScreenId.isNotBlank() &&
+            profileHint.ytScreenId == ytClient.screenId &&
+            ytClient.isConnected
+        if (!keepExistingYt) {
+            ytClient.unlink()
+        }
 
         return runCatching {
             val key = client.connect(
@@ -509,24 +534,29 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
             }
             pushEvent("TV", "Connected to ${savedProfile.displayLabel} ($ip)")
 
-            // ▶️ Sync strictly THIS TV profile's saved YouTube Lounge link (never another home's!)
+            // Sync strictly THIS TV profile's saved YouTube Lounge link (never another home's!)
             if (savedProfile.hasYouTube) {
-                ytClient.restoreSaved(savedProfile.ytScreenId, savedProfile.ytLoungeToken, savedProfile.ytScreenName)
-                viewModelScope.launch {
-                    runCatching { ytClient.connect() }
-                        .onSuccess {
-                            val (profs, _) = store.upsertProfile(
-                                explicitId = savedProfile.id,
-                                ip = savedProfile.ip,
-                                mac = savedProfile.mac,
-                                ytScreenId = ytClient.screenId,
-                                ytLoungeToken = ytClient.loungeToken,
-                                ytScreenName = ytClient.screenName
-                            )
-                            _ui.update { s -> s.copy(savedProfiles = profs) }
-                            pushEvent("YT", "Auto-reconnected ${ytClient.screenName}")
-                        }
+                val alreadyActiveForThisTv = ytClient.isConnected && ytClient.screenId == savedProfile.ytScreenId
+                if (!alreadyActiveForThisTv) {
+                    ytClient.restoreSaved(savedProfile.ytScreenId, savedProfile.ytLoungeToken, savedProfile.ytScreenName)
+                    viewModelScope.launch {
+                        runCatching { ytClient.connect() }
+                            .onSuccess {
+                                val (profs, _) = store.upsertProfile(
+                                    explicitId = savedProfile.id,
+                                    ip = savedProfile.ip,
+                                    mac = savedProfile.mac,
+                                    ytScreenId = ytClient.screenId,
+                                    ytLoungeToken = ytClient.loungeToken,
+                                    ytScreenName = ytClient.screenName
+                                )
+                                _ui.update { s -> s.copy(savedProfiles = profs) }
+                                pushEvent("YT", "Auto-reconnected ${ytClient.screenName}")
+                            }
+                    }
                 }
+            } else if (ytClient.isConnected) {
+                ytClient.unlink()
             }
             true
         }.onFailure { err ->
@@ -540,6 +570,34 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }.getOrDefault(false)
+    }
+
+    /**
+     * Called from MainActivity.onResume() when returning from lock screen or background.
+     * Silently heals any mobile socket that Android Doze froze (LG TV or YouTube Live)!
+     */
+    fun onAppResumed() = viewModelScope.launch {
+        val st = _ui.value
+        if (!client.isConnected && st.tvIp.isNotBlank()) {
+            val saved = store.config.first().profiles
+            val match = TvProfileCodec.findProfile(saved, profileId = st.activeProfileId, mac = st.tvMac, ip = st.tvIp)
+            if (match != null && match.clientKey.isNotBlank()) {
+                connectInternal(
+                    ip = match.ip,
+                    useTls = match.useTls,
+                    savedKey = match.clientKey,
+                    pairingType = "PROMPT",
+                    forceFresh = false,
+                    expectedMac = match.mac,
+                    profileHint = match,
+                    silentFail = true
+                )
+                return@launch
+            }
+        }
+        if (ytClient.screenId.isNotBlank()) {
+            ytClient.ensureConnected()
+        }
     }
 
     fun disconnect() {
@@ -736,15 +794,14 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun reconnectYouTube() = viewModelScope.launch {
-        val state = _ui.value
-        _ui.update { it.copy(ytBusy = true, status = "Reconnecting YouTube Live…") }
+        _ui.update { it.copy(ytBusy = true, status = "Reconnecting YouTube Live...") }
         runCatching {
             ytClient.connect()
-            if (state.activeProfileId.isNotBlank() || state.tvIp.isNotBlank() || state.tvMac.isNotBlank()) {
+            if (_ui.value.activeProfileId.isNotBlank() || _ui.value.tvIp.isNotBlank() || _ui.value.tvMac.isNotBlank()) {
                 val (profs, _) = store.upsertProfile(
-                    explicitId = state.activeProfileId,
-                    ip = state.tvIp,
-                    mac = state.tvMac,
+                    explicitId = _ui.value.activeProfileId,
+                    ip = _ui.value.tvIp,
+                    mac = _ui.value.tvMac,
                     ytScreenId = ytClient.screenId,
                     ytLoungeToken = ytClient.loungeToken,
                     ytScreenName = ytClient.screenName
@@ -752,9 +809,15 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
                 _ui.update { it.copy(savedProfiles = profs) }
             }
         }.onSuccess {
-            _ui.update { it.copy(ytBusy = false, status = "YouTube Live connected!") }
+            _ui.update { it.copy(ytBusy = false, status = "YouTube Live connected") }
         }.onFailure { err ->
             _ui.update { it.copy(ytBusy = false, status = "YouTube reconnect: ${err.message}") }
+        }
+    }
+
+    fun ensureYouTubeConnected() = viewModelScope.launch {
+        if (ytClient.screenId.isNotBlank() && !ytClient.isConnected) {
+            ytClient.ensureConnected()
         }
     }
 
