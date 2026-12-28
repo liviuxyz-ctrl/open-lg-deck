@@ -1,62 +1,81 @@
 <p align="center">
-  <img src="docs/hero-banner.svg" width="900" alt="OpenLG Deck — Clean-room LG webOS remote for Android, Browser, and AI Agents">
+  <img src="docs/app-icon.png" width="96" height="96" alt="OpenLG Deck Android App Icon">
 </p>
 
 <h1 align="center">OpenLG Deck</h1>
 
-<p align="center"><strong>Your 2.0 MB, zero-bloat, clean-room LG webOS TV command center — for Android, any Browser on Wi-Fi, and AI Agents (MCP).</strong></p>
+<p align="center"><strong>A 2.0 MB, zero-ad, native Android remote for LG webOS TVs — plus a Laptop Browser Console and 21-tool AI MCP server.</strong></p>
 
 <p align="center">
-  <img src="docs/tech-stack.svg" width="560" alt="Built with Kotlin Jetpack Compose, Node 22 Web Bridge, LG webOS SSAP, and Zword Lab">
+  <a href="https://github.com/liviuxyz-ctrl/open-lg-deck/releases/download/v0.2.1/OpenLGDeck-v0.2.1-release-signed.apk"><img src="https://img.shields.io/badge/Download_APK-v0.2.1_(2.0_MB)-F59E0B?style=for-the-badge&logo=android&logoColor=0C0D10" alt="Download OpenLG Deck Signed Android APK (2.0 MB)"></a>
+  <a href="https://github.com/liviuxyz-ctrl/open-lg-deck/releases"><img src="https://img.shields.io/badge/All_Releases-v0.2.1--alpha-1E212A?style=for-the-badge" alt="All Releases"></a>
 </p>
 
 <p align="center">
-  <strong>Control</strong> · Full D-pad, media transport, live volume slider, audio output switcher, 234-channel zapper, HDMI inputs, and proxied app launcher.<br>
-  <strong>YouTube Live + Ad Guard</strong> · Live video title, 1-second scrubber, Up Next TV queue, <strong>Auto-Mute Ads</strong> &amp; <strong>Auto-Skip Skippable Ads</strong> on both Android &amp; Browser.<br>
-  <strong>Multi-Home Ready</strong> · MAC-keyed TV profiles + per-TV YouTube Lounge isolation (zero collisions even if two homes share <code>192.168.100.x</code>).<br>
-  <strong>Glide, Automate &amp; Learn</strong> · Pointer-Lock laptop mouse, WebRTC screen mirror, OLED screen-off, Bluetooth HID fallback, 21-tool MCP server, and byte-backed <code>zword 0.2.4</code> RE lab.
+  <img src="https://img.shields.io/badge/Android-8.0%2B_(API_26--35)-22C55E?style=flat-square" alt="Android 8.0+">
+  <img src="https://img.shields.io/badge/APK_Size-2.0_MB_Signed_(v2%2Bv3)-F59E0B?style=flat-square" alt="APK Size 2.0 MB Signed">
+  <img src="https://img.shields.io/badge/Ads_%26_Trackers-0-22C55E?style=flat-square" alt="Zero Ads">
+  <img src="https://img.shields.io/badge/Standalone-100%25_Direct_Wi--Fi-3B82F6?style=flat-square" alt="100% Direct Wi-Fi">
+  <img src="https://img.shields.io/badge/License-MIT-8B91A0?style=flat-square" alt="MIT License">
 </p>
 
 <p align="center">
-  <a href="https://github.com/liviuxyz-ctrl/open-lg-deck/releases">Download APK (2.0 MB)</a> ·
-  <a href="#quick-start">Quick Start</a> ·
-  <a href="#why-we-built-this">Why this exists</a> ·
-  <a href="#how-it-works">Architecture</a> ·
-  <a href="docs/REVERSE_ENGINEERING.md">Zword RE Lab</a> ·
-  <a href="#privacy-and-permissions">Privacy</a>
+  <a href="#android-apk">Install Android APK</a> ·
+  <a href="#android-app-preview">Android Preview</a> ·
+  <a href="#browser-console">Laptop Browser Deck</a> ·
+  <a href="#ai-agent-mcp">AI MCP Server</a> ·
+  <a href="#why-we-built-this">Why 2 MB vs 80 MB</a> ·
+  <a href="docs/REVERSE_ENGINEERING.md">Zword RE Lab</a>
 </p>
 
 ---
 
-## Live Screenshots
+<a name="android-app-preview"></a>
+
+## Android App (`OpenLGDeck-v0.2.1-release-signed.apk` · 2.0 MB)
+
+Runs **100% natively on your Android phone** (Kotlin + Jetpack Compose) talking directly to your LG TV over local Wi-Fi — **no PC, no bridge server, no account, no ads, no emojis**.
+
+<p align="center">
+  <a href="docs/android-preview.svg"><img src="docs/android-preview.svg" width="880" alt="OpenLG Deck Native Android App — Remote D-Pad Wheel, YouTube Live with Ad Guard, and 234-Channel Zapper"></a><br>
+  <em><code>dev.openlg.deck</code> v0.2.1 · Circular D-Pad Remote · YouTube Live + Ad Guard · HD-Deduped Channel Zapper &amp; Live EPG</em>
+</p>
+
+<a name="android-apk"></a>
+
+### Install the Android APK (30 seconds)
+
+| Build | Size | Signing | Best For | Download |
+| --- | --- | --- | --- | --- |
+| **Release APK** *(Recommended)* | **2.0 MB** | APK Signature v2 + v3 (R8-minified) | Daily use — smallest, fastest Compose runtime | [Download `OpenLGDeck-v0.2.1-release-signed.apk`](https://github.com/liviuxyz-ctrl/open-lg-deck/releases/download/v0.2.1/OpenLGDeck-v0.2.1-release-signed.apk) |
+| **Debug APK** | 17 MB | Debug key v2 | Upgrading in-place over `v0.1.0`/`v0.2.0` debug builds | [Download `OpenLGDeck-v0.2.1-debug.apk`](https://github.com/liviuxyz-ctrl/open-lg-deck/releases/download/v0.2.1/OpenLGDeck-v0.2.1-debug.apk) |
+
+1. Download **`OpenLGDeck-v0.2.1-release-signed.apk`** on your Android phone (Android 8.0–15) and tap to install *(enable "Install unknown apps" for your browser if prompted)*.
+2. Join the same Wi-Fi as your LG webOS TV, tap **Connect TV ▾** at the top, and hit **Scan Wi-Fi** (keep **WSS :3001** checked for 2021+ LG TVs).
+3. Accept the pairing prompt (or enter the 8-digit PIN) **once** — your TV profile is stored **by hardware MAC**, so multi-home switching works automatically even if two routers use the same `192.168.1.x` IP.
+
+**What's built right into the 2.0 MB Android APK:**
+- **Remote:** Tactile circular D-Pad wheel, side-by-side Volume &amp; Channel rockers, hardware **phone volume rocker hijack**, Audio Output switcher (`TV Speaker` / `HDMI ARC` / `Optical` / `Bluetooth`), Numpad sheet, and OLED Screen-Off toggle.
+- **Touch:** Edge-to-edge full-screen Magic Air-Mouse trackpad (1-finger glide, tap to click, 2-finger scroll), live TV keyboard (IME), and URL/YouTube beam sheet.
+- **YouTube Live + Ad Guard:** Link once with TV YouTube's 12-digit code for 16:9 artwork, live 1-second scrubber &amp; seek, Up Next TV Queue, **Auto-Mute Ads**, and **Auto-Skip Skippable Ads**.
+- **Channels &amp; Live EPG:** Instant 234-channel zapper with `HD dedupe`, `Hide 18+`, category filters, LIVE EPG with `min left` progress bar, and tap-for-**IMDb (`tt...`) &amp; synopsis** (Wikipedia + Wikidata).
+- **Deck Tools:** HDMI inputs, TV apps grid, live Backlight/Brightness/Contrast/Color/Energy/Sound sliders, one-tap Macros, OLED Sleep Timer, TV Toasts &amp; Interactive Dialogs, 122+ hidden System Apps, 3× MAC telemetry, and offline **Bluetooth HID** mouse/keyboard fallback.
+
+---
+
+<a name="browser-console"></a>
+
+## Also Included: Laptop Browser Console (Real Mouse + WebRTC Mirror)
+
+Want to drive your LG TV from a laptop with a **real Pointer-Lock mouse** or stream your screen over LAN? `web-bridge/` is a zero-npm-dependency Node 22 companion:
 
 <p align="center">
   <a href="docs/screenshot-console.png"><img src="docs/screenshot-console.png" width="420" alt="OpenLG Deck Air-Mouse Hardware Console"></a>
   <a href="docs/screenshot-youtube.png"><img src="docs/screenshot-youtube.png" width="420" alt="OpenLG Deck YouTube Live tab with live scrubber, Ad Guard, and Up Next TV Queue"></a><br>
   <a href="docs/screenshot-apps.png"><img src="docs/screenshot-apps.png" width="420" alt="OpenLG Deck Apps and HDMI Inputs tab with 19 proxied LG TV app icons"></a>
   <a href="docs/screenshot-expert.png"><img src="docs/screenshot-expert.png" width="420" alt="OpenLG Deck Expert Telemetry and 234-Channel Zapper with HD dedupe, category pills, and live EPG"></a><br>
-  <em>Top: Air-Mouse Hardware Console · YouTube Live (Scrubber, Ad Guard &amp; Up Next Queue)<br>Bottom: 19 Real Proxied LG App Icons · Expert Telemetry, HD-Deduped Channel Zapper &amp; Live EPG</em>
+  <em>Live Browser Hardware Console · YouTube Live + Ad Guard · 19 Proxied LG App Icons · Expert Telemetry &amp; 234-Channel Zapper</em>
 </p>
-
----
-
-## Quick start
-
-### Option A — Native Android APK (`2.0 MB` Release · Kotlin + Jetpack Compose)
-
-Full feature parity with the Browser Deck — runs **100% directly on your phone over Wi-Fi** (zero middleman PC/server required):
-
-1. Download **`OpenLGDeck-v0.2.1-release-signed.apk` (`2.0 MB`, R8-shrunk, `v2+v3` signed, custom Adaptive Icon + Material You monochrome)** from [Releases](https://github.com/liviuxyz-ctrl/open-lg-deck/releases) (or build from [android/](android/) with `./gradlew assembleRelease`).
-2. Connect your phone to the same Wi-Fi as your LG TV, tap **Scan** (or enter the TV IP), pick **Prompt** or **8-Digit PIN**, and keep **WSS :3001** enabled for 2021+ LG TVs.
-3. Pair once — your TV profile is saved **by hardware MAC** in DataStore with its own room label, `client-key`, and optional YouTube TV Link Code.
-4. Highlights on Android `v0.2.1`:
-   - **Redesigned Zero-Emoji Hardware Console UI:** Pure vector iconography, machined-graphite surfaces, tactile keycaps, and `ModalBottomSheet` drawers across 5 tabs: `Remote` · `Touch` (2D Magic Air-Mouse + live TV IME keyboard + Bluetooth HID fallback) · `YouTube Live` (scrubber, Up Next queue, Ad Guard Auto-Mute &amp; Auto-Skip) · `Expert &amp; Channels` (234-channel zapper, HD dedupe, `Hide 18+`, live EPG + Wikidata IMDb `tt...` poster/synopsis, live picture/sound sliders) · `More` (Apps, HDMI, Macros, OLED Sleep Timer, Toasts &amp; Interactive Dialogs).
-   - **Physical Volume Rocker Hijack:** Your phone's hardware volume buttons steer TV volume directly while the app is open.
-   - **Multi-Home Smart Auto-Reconnect:** Traveling between homes? Startup SSDP scan verifies the TV's real hardware MAC and only reconnects the YouTube Lounge link belonging to the TV actually on your current Wi-Fi.
-
-### Option B — Browser Hardware Console + Node 22 LAN Bridge (Real Laptop Mouse!)
-
-Zero npm runtime dependencies — pure Node 22 built-ins (`node:http`, `node:tls`, `node:dgram`, `node:crypto`):
 
 ```bash
 cd web-bridge
@@ -72,7 +91,9 @@ Open `http://127.0.0.1:4173` on your laptop (or `http://<YOUR_PC_IP>:4173` on an
 - **Keyboard Remote Mode:** Control the TV with `Arrow Keys`, `Enter`, `Backspace`, `Space` (Play/Pause), `+/-`, `M` (Mute), and `O` (OLED Screen Off).
 - **1-Click LAN Screen Mirror (`/screen`):** Stream your laptop screen to the LG TV browser at 30–60fps over local WebRTC P2P.
 
-### Option C — Control Your TV From Any AI Agent (21-Tool MCP Server + Skill)
+<a name="ai-agent-mcp"></a>
+
+### Also Included: Control Your TV From Any AI Agent (21-Tool MCP Server + Skill)
 
 `mcp-server/` ships a zero-dependency **Model Context Protocol (MCP)** server (`openlg-mcp`, **21 tools**) plus the [openlg-tv Agent Skill](skills/openlg-tv/SKILL.md) — auto-reading your MAC-keyed TV profiles from `web-bridge/data/paired-tvs.json` (target any TV by room nickname, MAC, or IP). Ask your AI agent *"Switch to PRO TV HD"*, *"What movie is on HBO HD and how many minutes are left?"*, *"What YouTube video is up next?"*, *"Skip the ad"*, *"Pop a dinner dialog on screen"*, or *"Turn off the OLED panel while Spotify plays"*.
 

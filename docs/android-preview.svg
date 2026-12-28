@@ -1,0 +1,284 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B0C0F"/>
+      <stop offset="100%" stop-color="#13161D"/>
+    </linearGradient>
+    <linearGradient id="ytThumb" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1F2430"/>
+      <stop offset="50%" stop-color="#2D2212"/>
+      <stop offset="100%" stop-color="#151820"/>
+    </linearGradient>
+    <filter id="phoneShadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000000" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="960" height="560" rx="20" fill="url(#bgGrad)"/>
+
+  <!-- ==================== PHONE 1: REMOTE ==================== -->
+  <g transform="translate(48, 28)" filter="url(#phoneShadow)">
+    <!-- Phone Frame -->
+    <rect x="0" y="0" width="256" height="504" rx="34" fill="#0C0D10" stroke="#2D323E" stroke-width="2.5"/>
+    <!-- Status bar -->
+    <text x="24" y="24" fill="#8B91A0" font-size="10" font-weight="600">23:40</text>
+    <circle cx="128" cy="18" r="4.5" fill="#181B22"/>
+    <rect x="210" y="15" width="20" height="9" rx="2.5" fill="none" stroke="#8B91A0" stroke-width="1.2"/>
+    <rect x="212" y="17" width="14" height="5" rx="1" fill="#22C55E"/>
+
+    <!-- Minimal Top Header -->
+    <rect x="16" y="38" width="124" height="30" rx="15" fill="#15171D" stroke="#262A35" stroke-width="1"/>
+    <circle cx="30" cy="53" r="3.5" fill="#22C55E"/>
+    <text x="40" y="57" fill="#F3F4F6" font-size="11" font-weight="600">Living Room</text>
+    <path d="M124 51 l3.5 3.5 l3.5 -3.5" fill="none" stroke="#8B91A0" stroke-width="1.5" stroke-linecap="round"/>
+
+    <!-- OLED & Power Circle Keys -->
+    <circle cx="192" cy="53" r="15" fill="#1E212A" stroke="#262A35" stroke-width="1"/>
+    <path d="M194 47 a6 6 0 1 0 3 10.5 a5 5 0 1 1 -3 -10.5 z" fill="#F3F4F6"/>
+    <circle cx="228" cy="53" r="15" fill="#2A1618" stroke="#EF4444" stroke-opacity="0.45" stroke-width="1"/>
+    <path d="M228 46 v5 M224.5 48.5 a5 5 0 1 0 7 0" fill="none" stroke="#EF4444" stroke-width="1.6" stroke-linecap="round"/>
+
+    <!-- Quiet Now-Playing Strip -->
+    <rect x="16" y="78" width="224" height="28" rx="9" fill="#15171D"/>
+    <rect x="26" y="87" width="12" height="9" rx="1.5" fill="none" stroke="#F59E0B" stroke-width="1.4"/>
+    <text x="45" y="96" fill="#F3F4F6" font-size="10.5" font-weight="500">Live TV  #103 HBO HD</text>
+
+    <!-- HERO Circular D-Pad Wheel -->
+    <circle cx="128" cy="196" r="76" fill="#15171D" stroke="#262A35" stroke-width="1.5"/>
+    <!-- Up/Down/Left/Right chevrons -->
+    <path d="M122 138 l6 -6 l6 6" fill="none" stroke="#F3F4F6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M122 254 l6 6 l6 -6" fill="none" stroke="#F3F4F6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M70 190 l-6 6 l6 6" fill="none" stroke="#F3F4F6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M186 190 l6 6 l-6 6" fill="none" stroke="#F3F4F6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Center OK Disc -->
+    <circle cx="128" cy="196" r="29" fill="#1E212A" stroke="#F59E0B" stroke-width="2"/>
+    <text x="128" y="200" text-anchor="middle" fill="#F59E0B" font-size="13" font-weight="700">OK</text>
+
+    <!-- Nav Row: Back / Home / Menu / Info -->
+    <g transform="translate(0, 294)">
+      <circle cx="44" cy="0" r="18" fill="#1E212A" stroke="#262A35"/>
+      <path d="M48 0 h-8 M44 -4 l-4 4 l4 4" fill="none" stroke="#F3F4F6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="100" cy="0" r="18" fill="#1E212A" stroke="#262A35"/>
+      <path d="M94 1 l6 -5 l6 5 M96 1 v5 h8 v-5" fill="none" stroke="#F3F4F6" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="156" cy="0" r="18" fill="#1E212A" stroke="#262A35"/>
+      <path d="M150 -4 h12 M150 0 h12 M150 4 h12" stroke="#F3F4F6" stroke-width="1.6" stroke-linecap="round"/>
+      <circle cx="212" cy="0" r="18" fill="#1E212A" stroke="#262A35"/>
+      <circle cx="212" cy="0" r="6" fill="none" stroke="#F3F4F6" stroke-width="1.4"/>
+      <path d="M212 -1 v3.5 M212 -3.5 v0.5" stroke="#F3F4F6" stroke-width="1.6" stroke-linecap="round"/>
+    </g>
+
+    <!-- Side-by-Side Volume / Mute+Tools / Channel Rockers -->
+    <g transform="translate(16, 326)">
+      <!-- Volume Rocker -->
+      <rect x="0" y="0" width="60" height="74" rx="22" fill="#15171D" stroke="#262A35"/>
+      <path d="M25 18 h10 M30 13 v10" stroke="#F3F4F6" stroke-width="1.8" stroke-linecap="round"/>
+      <text x="30" y="41" text-anchor="middle" fill="#F59E0B" font-size="10.5" font-weight="700" font-family="monospace">18%</text>
+      <path d="M25 56 h10" stroke="#F3F4F6" stroke-width="1.8" stroke-linecap="round"/>
+
+      <!-- Center Mute + Audio + Numpad -->
+      <circle cx="112" cy="18" r="17" fill="#1E212A" stroke="#262A35"/>
+      <path d="M106 16 h3 l4 -3.5 v11 l-4 -3.5 h-3 z M116 15 a4 4 0 0 1 0 6" fill="none" stroke="#F3F4F6" stroke-width="1.5" stroke-linejoin="round"/>
+      <circle cx="93" cy="56" r="15" fill="#1E212A" stroke="#262A35"/>
+      <rect x="88" y="49" width="10" height="14" rx="2" fill="none" stroke="#F3F4F6" stroke-width="1.4"/>
+      <circle cx="93" cy="58" r="2" fill="#F3F4F6"/>
+      <circle cx="131" cy="56" r="15" fill="#1E212A" stroke="#262A35"/>
+      <g fill="#F3F4F6">
+        <circle cx="127" cy="52" r="1.4"/><circle cx="131" cy="52" r="1.4"/><circle cx="135" cy="52" r="1.4"/>
+        <circle cx="127" cy="56" r="1.4"/><circle cx="131" cy="56" r="1.4"/><circle cx="135" cy="56" r="1.4"/>
+        <circle cx="127" cy="60" r="1.4"/><circle cx="131" cy="60" r="1.4"/><circle cx="135" cy="60" r="1.4"/>
+      </g>
+
+      <!-- Channel Rocker -->
+      <rect x="164" y="0" width="60" height="74" rx="22" fill="#15171D" stroke="#262A35"/>
+      <path d="M189 20 l5 -5 l5 5" fill="none" stroke="#F3F4F6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="194" y="41" text-anchor="middle" fill="#8B91A0" font-size="10.5" font-weight="600">CH</text>
+      <path d="M189 54 l5 5 l5 -5" fill="none" stroke="#F3F4F6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <!-- Bottom Transport Row -->
+    <g transform="translate(0, 424)">
+      <circle cx="48" cy="0" r="15" fill="#1E212A" stroke="#262A35"/>
+      <path d="M51 -4 l-6 4 l6 4 z" fill="#F3F4F6"/>
+      <circle cx="101" cy="0" r="16" fill="#2A2010" stroke="#F59E0B" stroke-opacity="0.5"/>
+      <path d="M98 -5 l8 5 l-8 5 z" fill="#F59E0B"/>
+      <circle cx="155" cy="0" r="16" fill="#1E212A" stroke="#262A35"/>
+      <rect x="150.5" y="-5" width="3" height="10" rx="1" fill="#F3F4F6"/>
+      <rect x="156.5" y="-5" width="3" height="10" rx="1" fill="#F3F4F6"/>
+      <circle cx="208" cy="0" r="15" fill="#1E212A" stroke="#262A35"/>
+      <path d="M205 -4 l6 4 l-6 4 z" fill="#F3F4F6"/>
+    </g>
+
+    <!-- Bottom 5-Tab Bar + System Nav Clearance -->
+    <line x1="2" y1="450" x2="254" y2="450" stroke="#262A35" stroke-width="1"/>
+    <g font-size="8.5" text-anchor="middle">
+      <text x="32" y="476" fill="#F59E0B" font-weight="600">Remote</text>
+      <text x="80" y="476" fill="#8B91A0">Touch</text>
+      <text x="128" y="476" fill="#8B91A0">YouTube</text>
+      <text x="176" y="476" fill="#8B91A0">Channels</text>
+      <text x="224" y="476" fill="#8B91A0">Deck</text>
+    </g>
+    <!-- Android nav bar clearance -->
+    <rect x="94" y="492" width="68" height="3.5" rx="2" fill="#4B505E"/>
+  </g>
+
+  <!-- ==================== PHONE 2: YOUTUBE LIVE + AD GUARD ==================== -->
+  <g transform="translate(352, 28)" filter="url(#phoneShadow)">
+    <rect x="0" y="0" width="256" height="504" rx="34" fill="#0C0D10" stroke="#2D323E" stroke-width="2.5"/>
+    <text x="24" y="24" fill="#8B91A0" font-size="10" font-weight="600">23:40</text>
+    <circle cx="128" cy="18" r="4.5" fill="#181B22"/>
+
+    <!-- Header -->
+    <rect x="16" y="38" width="124" height="30" rx="15" fill="#15171D" stroke="#262A35" stroke-width="1"/>
+    <circle cx="30" cy="53" r="3.5" fill="#22C55E"/>
+    <text x="40" y="57" fill="#F3F4F6" font-size="11" font-weight="600">Living Room</text>
+    <circle cx="192" cy="53" r="15" fill="#1E212A" stroke="#262A35"/>
+    <circle cx="228" cy="53" r="15" fill="#2A1618" stroke="#EF4444" stroke-opacity="0.45"/>
+
+    <!-- 16:9 Artwork Card -->
+    <rect x="16" y="78" width="224" height="124" rx="14" fill="url(#ytThumb)" stroke="#262A35"/>
+    <rect x="26" y="88" width="52" height="18" rx="5" fill="#0C0D10" fill-opacity="0.85"/>
+    <text x="52" y="100" text-anchor="middle" fill="#22C55E" font-size="9" font-weight="700" font-family="monospace">Playing</text>
+    <circle cx="128" cy="140" r="22" fill="#0C0D10" fill-opacity="0.55"/>
+    <path d="M123 132 l14 8 l-14 8 z" fill="#F59E0B"/>
+
+    <!-- Title & Live Scrubber -->
+    <text x="16" y="222" fill="#F3F4F6" font-size="13" font-weight="600">Dune: Part Two — Final Trailer</text>
+    <text x="16" y="238" fill="#8B91A0" font-size="10.5">Warner Bros. Pictures</text>
+    <rect x="16" y="252" width="224" height="4" rx="2" fill="#1E212A"/>
+    <rect x="16" y="252" width="118" height="4" rx="2" fill="#F59E0B"/>
+    <circle cx="134" cy="254" r="6" fill="#F3F4F6"/>
+    <text x="16" y="270" fill="#8B91A0" font-size="9.5" font-family="monospace">1:42</text>
+    <text x="240" y="270" text-anchor="end" fill="#8B91A0" font-size="9.5" font-family="monospace">3:06</text>
+
+    <!-- Centered Media Transport -->
+    <g transform="translate(0, 298)">
+      <circle cx="38" cy="0" r="15" fill="#1E212A" stroke="#262A35"/>
+      <circle cx="80" cy="0" r="16" fill="#1E212A" stroke="#262A35"/>
+      <circle cx="128" cy="0" r="23" fill="#F59E0B"/>
+      <rect x="122" y="-7" width="4" height="14" rx="1.2" fill="#0C0D10"/>
+      <rect x="130" y="-7" width="4" height="14" rx="1.2" fill="#0C0D10"/>
+      <circle cx="176" cy="0" r="16" fill="#1E212A" stroke="#262A35"/>
+      <circle cx="218" cy="0" r="15" fill="#1E212A" stroke="#262A35"/>
+    </g>
+
+    <!-- Skip Ad + Add Video Pills -->
+    <rect x="16" y="334" width="107" height="30" rx="10" fill="#1E212A" stroke="#262A35"/>
+    <text x="69" y="353" text-anchor="middle" fill="#F3F4F6" font-size="10.5" font-weight="500">Skip ad</text>
+    <rect x="133" y="334" width="107" height="30" rx="10" fill="#1E212A" stroke="#262A35"/>
+    <text x="186" y="353" text-anchor="middle" fill="#F3F4F6" font-size="10.5" font-weight="500">Add video</text>
+
+    <!-- Ad Guard Panel -->
+    <rect x="16" y="374" width="224" height="66" rx="14" fill="#15171D" stroke="#262A35"/>
+    <text x="28" y="393" fill="#F59E0B" font-size="10.5" font-weight="600">Ad Guard</text>
+    <text x="28" y="411" fill="#F3F4F6" font-size="10.5">Auto-mute ads</text>
+    <rect x="200" y="401" width="28" height="14" rx="7" fill="#F59E0B"/>
+    <circle cx="221" cy="408" r="5" fill="#0C0D10"/>
+    <text x="28" y="430" fill="#F3F4F6" font-size="10.5">Auto-skip skippable ads</text>
+    <rect x="200" y="420" width="28" height="14" rx="7" fill="#F59E0B"/>
+    <circle cx="221" cy="427" r="5" fill="#0C0D10"/>
+
+    <!-- Bottom Tab Bar -->
+    <line x1="2" y1="450" x2="254" y2="450" stroke="#262A35" stroke-width="1"/>
+    <g font-size="8.5" text-anchor="middle">
+      <text x="32" y="476" fill="#8B91A0">Remote</text>
+      <text x="80" y="476" fill="#8B91A0">Touch</text>
+      <text x="128" y="476" fill="#F59E0B" font-weight="600">YouTube</text>
+      <text x="176" y="476" fill="#8B91A0">Channels</text>
+      <text x="224" y="476" fill="#8B91A0">Deck</text>
+    </g>
+    <rect x="94" y="492" width="68" height="3.5" rx="2" fill="#4B505E"/>
+  </g>
+
+  <!-- ==================== PHONE 3: CHANNELS & LIVE EPG ==================== -->
+  <g transform="translate(656, 28)" filter="url(#phoneShadow)">
+    <rect x="0" y="0" width="256" height="504" rx="34" fill="#0C0D10" stroke="#2D323E" stroke-width="2.5"/>
+    <text x="24" y="24" fill="#8B91A0" font-size="10" font-weight="600">23:40</text>
+    <circle cx="128" cy="18" r="4.5" fill="#181B22"/>
+
+    <!-- Header -->
+    <rect x="16" y="38" width="124" height="30" rx="15" fill="#15171D" stroke="#262A35"/>
+    <circle cx="30" cy="53" r="3.5" fill="#22C55E"/>
+    <text x="40" y="57" fill="#F3F4F6" font-size="11" font-weight="600">Living Room</text>
+    <circle cx="192" cy="53" r="15" fill="#1E212A" stroke="#262A35"/>
+    <circle cx="228" cy="53" r="15" fill="#2A1618" stroke="#EF4444" stroke-opacity="0.45"/>
+
+    <!-- Segmented Switch -->
+    <rect x="16" y="78" width="184" height="30" rx="10" fill="#15171D"/>
+    <rect x="19" y="81" width="88" height="24" rx="7" fill="#1E212A"/>
+    <text x="63" y="96" text-anchor="middle" fill="#F3F4F6" font-size="10.5" font-weight="600">Channels</text>
+    <text x="152" y="96" text-anchor="middle" fill="#8B91A0" font-size="10.5">Now &amp; EPG</text>
+    <circle cx="225" cy="93" r="15" fill="#1E212A" stroke="#262A35"/>
+
+    <!-- Search Bar -->
+    <rect x="16" y="116" width="224" height="32" rx="10" fill="#0C0D10" stroke="#262A35"/>
+    <text x="32" y="136" fill="#8B91A0" font-size="10.5">Search 234 channels</text>
+
+    <!-- Filter Chips -->
+    <rect x="16" y="156" width="66" height="22" rx="8" fill="#11281B"/>
+    <text x="49" y="170" text-anchor="middle" fill="#22C55E" font-size="9.5" font-weight="600">HD dedupe</text>
+    <rect x="88" y="156" width="56" height="22" rx="8" fill="#2B2110"/>
+    <text x="116" y="170" text-anchor="middle" fill="#F59E0B" font-size="9.5" font-weight="600">Hide 18+</text>
+    <rect x="150" y="156" width="46" height="22" rx="8" fill="#1E212A"/>
+    <text x="173" y="170" text-anchor="middle" fill="#F3F4F6" font-size="9.5">Movies</text>
+    <rect x="202" y="156" width="38" height="22" rx="8" fill="#1E212A"/>
+    <text x="221" y="170" text-anchor="middle" fill="#F3F4F6" font-size="9.5">Sports</text>
+
+    <!-- Channel Rows -->
+    <g transform="translate(16, 188)">
+      <!-- Active HBO HD -->
+      <rect x="0" y="0" width="224" height="44" rx="12" fill="#2A2010" stroke="#F59E0B" stroke-opacity="0.5"/>
+      <text x="12" y="20" fill="#F59E0B" font-size="11" font-weight="700" font-family="monospace">103</text>
+      <text x="46" y="20" fill="#F3F4F6" font-size="11.5" font-weight="600">HBO HD</text>
+      <text x="46" y="34" fill="#F59E0B" font-size="9.5">LIVE: Dune · 95m left</text>
+      <rect x="190" y="14" width="24" height="15" rx="4" fill="#11281B"/>
+      <text x="202" y="25" text-anchor="middle" fill="#22C55E" font-size="8.5" font-weight="700">HD</text>
+
+      <!-- Row 2 -->
+      <rect x="0" y="50" width="224" height="36" rx="12" fill="#15171D"/>
+      <text x="12" y="72" fill="#8B91A0" font-size="11" font-family="monospace">101</text>
+      <text x="46" y="72" fill="#F3F4F6" font-size="11.5">PRO TV HD</text>
+      <rect x="190" y="60" width="24" height="15" rx="4" fill="#11281B"/>
+      <text x="202" y="71" text-anchor="middle" fill="#22C55E" font-size="8.5" font-weight="700">HD</text>
+
+      <!-- Row 3 -->
+      <rect x="0" y="92" width="224" height="36" rx="12" fill="#15171D"/>
+      <text x="12" y="114" fill="#8B91A0" font-size="11" font-family="monospace">104</text>
+      <text x="46" y="114" fill="#F3F4F6" font-size="11.5">HBO 2 HD</text>
+      <rect x="190" y="102" width="24" height="15" rx="4" fill="#11281B"/>
+      <text x="202" y="113" text-anchor="middle" fill="#22C55E" font-size="8.5" font-weight="700">HD</text>
+
+      <!-- Row 4 -->
+      <rect x="0" y="134" width="224" height="36" rx="12" fill="#15171D"/>
+      <text x="12" y="156" fill="#8B91A0" font-size="11" font-family="monospace">110</text>
+      <text x="46" y="156" fill="#F3F4F6" font-size="11.5">DIGI Sport 1 HD</text>
+      <rect x="190" y="144" width="24" height="15" rx="4" fill="#11281B"/>
+      <text x="202" y="155" text-anchor="middle" fill="#22C55E" font-size="8.5" font-weight="700">HD</text>
+
+      <!-- Row 5 -->
+      <rect x="0" y="176" width="224" height="36" rx="12" fill="#15171D"/>
+      <text x="12" y="198" fill="#8B91A0" font-size="11" font-family="monospace">125</text>
+      <text x="46" y="198" fill="#F3F4F6" font-size="11.5">National Geographic HD</text>
+      <rect x="190" y="186" width="24" height="15" rx="4" fill="#11281B"/>
+      <text x="202" y="197" text-anchor="middle" fill="#22C55E" font-size="8.5" font-weight="700">HD</text>
+
+      <!-- Row 6 -->
+      <rect x="0" y="218" width="224" height="34" rx="12" fill="#15171D"/>
+      <text x="12" y="239" fill="#8B91A0" font-size="11" font-family="monospace">130</text>
+      <text x="46" y="239" fill="#F3F4F6" font-size="11.5">Discovery Channel HD</text>
+      <rect x="190" y="227" width="24" height="15" rx="4" fill="#11281B"/>
+      <text x="202" y="238" text-anchor="middle" fill="#22C55E" font-size="8.5" font-weight="700">HD</text>
+    </g>
+
+    <!-- Bottom Tab Bar -->
+    <line x1="2" y1="450" x2="254" y2="450" stroke="#262A35" stroke-width="1"/>
+    <g font-size="8.5" text-anchor="middle">
+      <text x="32" y="476" fill="#8B91A0">Remote</text>
+      <text x="80" y="476" fill="#8B91A0">Touch</text>
+      <text x="128" y="476" fill="#8B91A0">YouTube</text>
+      <text x="176" y="476" fill="#F59E0B" font-weight="600">Channels</text>
+      <text x="224" y="476" fill="#8B91A0">Deck</text>
+    </g>
+    <rect x="94" y="492" width="68" height="3.5" rx="2" fill="#4B505E"/>
+  </g>
+</svg>
