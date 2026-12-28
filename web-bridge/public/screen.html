@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OpenLG Deck — TV Screen Receiver</title>
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; font-family: system-ui, sans-serif; color: #f2f0eb; }
+    video { width: 100vw; height: 100vh; object-fit: contain; background: #000; display: block; }
+    #hud { position: fixed; top: 18px; left: 18px; background: rgba(17, 18, 20, 0.82); border: 1px solid rgba(245, 158, 11, 0.45); border-radius: 10px; padding: 10px 14px; font-size: 15px; transition: opacity 0.4s; }
+    #hud.hidden { opacity: 0; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <video id="tv-video" autoplay playsinline muted></video>
+  <div id="hud">📺 OpenLG Deck Screen Receiver — waiting for laptop stream…</div>
+  <script>
+    const hud = document.getElementById('hud');
+    const video = document.getElementById('tv-video');
+    let pc = null;
+    let lastOfferTs = 0;
+    let addedSenderIce = 0;
+
+    async function poll() {
+      try {
+        const st = await fetch('/api/screen/state').then((r) => r.json());
+        if (st.offer && st.updatedAt !== lastOfferTs && !st.answer) {
+          lastOfferTs = st.updatedAt;
+          addedSenderIce = 0;
+          if (pc) pc.close();
+          pc = new RTCPeerConnection({ iceServers: [] }); // pure LAN peer-to-peer!
+          pc.ontrack = (ev) => {
+            video.srcObject = ev.streams[0];
+            video.play().catch(() => {});
+            hud.textContent = '🟢 Live LAN Screen Mirror active';
+            setTimeout(() => hud.classList.add('hidden'), 2500);
+          };
+          pc.onicecandidate = (ev) => {
+            if (ev.candidate) {
+              fetch('/api/screen/ice', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ role: 'tv', candidate: ev.candidate }),
+              }).catch(() => {});
+            }
+          };
+          await pc.setRemoteDescription(st.offer);
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          await fetch('/api/screen/answer', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ answer }),
+          });
+          hud.textContent = '🤝 Handshake sent — starting video…';
+        }
+        if (pc && Array.isArray(st.senderIce)) {
+          while (addedSenderIce < st.senderIce.length) {
+            await pc.addIceCandidate(st.senderIce[addedSenderIce++]).catch(() => {});
+          }
+        }
+      } catch (err) {
+        hud.classList.remove('hidden');
+        hud.textContent = 'Waiting for bridge: ' + err.message;
+      }
+      setTimeout(poll, 400);
+    }
+    poll();
+  </script>
+</body>
+</html>

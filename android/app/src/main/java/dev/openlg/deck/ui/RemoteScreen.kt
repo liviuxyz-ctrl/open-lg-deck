@@ -1,0 +1,1614 @@
+package dev.openlg.deck.ui
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Dialpad
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SettingsInputHdmi
+import androidx.compose.material.icons.rounded.SettingsRemote
+import androidx.compose.material.icons.rounded.Speaker
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.WifiFind
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.openlg.deck.protocol.MacroEngine
+import kotlinx.coroutines.delay
+import java.util.Locale
+import kotlin.math.abs
+
+private val QuickToastPresets = listOf("Dinner is ready", "Pause it", "Bedtime")
+private val ENERGY_MODES = listOf("off", "min", "med", "max", "auto")
+private val SOUND_MODES = listOf("standard", "cinema", "music", "sports", "clearVoice3", "game")
+
+private data class NavTab(val label: String, val icon: ImageVector)
+private val NAV_TABS = listOf(
+    NavTab("Remote", Icons.Rounded.SettingsRemote),
+    NavTab("Touch", Icons.Rounded.TouchApp),
+    NavTab("YouTube", Icons.Rounded.PlayCircle),
+    NavTab("Channels", Icons.Rounded.Tv),
+    NavTab("Deck", Icons.Rounded.GridView)
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RemoteApp(vm: RemoteViewModel) {
+    val state by vm.ui.collectAsState()
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var showConnectSheet by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val haptics = LocalHapticFeedback.current
+
+    fun click(action: () -> Unit) {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        action()
+    }
+
+    // Quiet auto-dismissing snackbar for important status events
+    LaunchedEffect(state.status) {
+        val msg = state.status.trim()
+        if (msg.isNotEmpty() && !msg.startsWith("Button:") && !msg.startsWith("Volume ")) {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
+        }
+    }
+
+    // Open connection sheet automatically only when user explicitly taps the top TV pill or awaits PIN
+    LaunchedEffect(state.awaitingPin) {
+        if (state.awaitingPin) showConnectSheet = true
+    }
+
+    MaterialTheme(colorScheme = OpenLgColorScheme) {
+        Scaffold(
+            containerColor = SurfaceDeep,
+            snackbarHost = {
+                SnackbarHost(snackbarHostState) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        containerColor = SurfaceKey,
+                        contentColor = TextPrimary,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                }
+            },
+            bottomBar = {
+                Column {
+                    HorizontalDivider(thickness = 1.dp, color = Hairline.copy(alpha = 0.6f))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(SurfaceDeep)
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceAround,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        NAV_TABS.forEachIndexed { idx, tab ->
+                            val selected = selectedTab == idx
+                            Column(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { click { selectedTab = idx } }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = tab.label,
+                                    tint = if (selected) AccentAmber else TextSecondary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Text(
+                                    text = tab.label,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (selected) AccentAmber else TextSecondary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        ) { padding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+            ) {
+                // Minimal 52dp Top Header — zero wasted vertical space
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // TV Selector Pill -> opens Connection & Multi-Home BottomSheet
+                    Surface(
+                        onClick = { click { showConnectSheet = true } },
+                        shape = RoundedCornerShape(24.dp),
+                        color = SurfaceCard,
+                        border = BorderStroke(1.dp, if (state.connected) Hairline else AccentAmber.copy(alpha = 0.5f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        when {
+                                            state.connected -> AccentGreen
+                                            state.scanning || state.awaitingPin -> AccentAmber
+                                            else -> TextSecondary.copy(alpha = 0.5f)
+                                        }
+                                    )
+                            )
+                            Text(
+                                text = if (state.connected) {
+                                    state.tvNickname.ifBlank { state.tvModelLabel.substringBefore(" ·").ifBlank { state.tvIp } }
+                                } else {
+                                    "Connect TV"
+                                },
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "Switch TV",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    // Two clean circular hardware power/OLED keys
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircleIconKey(
+                            icon = if (state.screenOn) Icons.Rounded.Bedtime else Icons.Rounded.WbSunny,
+                            contentDescription = "Toggle OLED screen",
+                            size = 40.dp,
+                            iconSize = 19.dp,
+                            accent = !state.screenOn,
+                            onClick = { click { vm.toggleOledScreen() } }
+                        )
+                        CircleIconKey(
+                            icon = Icons.Rounded.PowerSettingsNew,
+                            contentDescription = "Power off",
+                            size = 40.dp,
+                            iconSize = 19.dp,
+                            danger = true,
+                            onClick = { click { vm.powerOff() } }
+                        )
+                    }
+                }
+
+                // Active Tab Canvas (fills ~88% of screen!)
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    when (selectedTab) {
+                        0 -> RemoteTab(state, vm, ::click, onOpenConnect = { showConnectSheet = true })
+                        1 -> TouchTab(state, vm, ::click)
+                        2 -> YouTubeLiveTab(state, vm, ::click)
+                        3 -> ExpertChannelsTab(state, vm, ::click)
+                        4 -> DeckTab(state, vm, ::click)
+                    }
+                }
+            }
+        }
+
+        // Slide-Up TV Connection & Multi-Home BottomSheet (zero inline clutter!)
+        if (showConnectSheet) {
+            ConnectionBottomSheet(
+                state = state,
+                vm = vm,
+                click = ::click,
+                onDismiss = { showConnectSheet = false }
+            )
+        }
+    }
+}
+
+// =========================================================================
+// TAB 1: REMOTE — Ergonomic Single-Viewport Physical Remote
+// =========================================================================
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RemoteTab(
+    state: RemoteUiState,
+    vm: RemoteViewModel,
+    click: (() -> Unit) -> Unit,
+    onOpenConnect: () -> Unit
+) {
+    var showNumpadSheet by remember { mutableStateOf(false) }
+    var showAudioSheet by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Quiet Now Playing Strip (1 sleek row)
+        if (state.connected) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = SurfaceCard
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Rounded.Tv, contentDescription = null, tint = AccentAmber, modifier = Modifier.size(16.dp))
+                        val chSuffix = if (state.foregroundAppId == "com.webos.app.livetv" && state.currentChannel.number.isNotBlank()) {
+                            "  #${state.currentChannel.number} ${state.currentChannel.name}"
+                        } else ""
+                        Text(
+                            text = "${state.foregroundAppLabel}$chSuffix",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (state.foregroundAppId.isNotBlank()) {
+                            IconButton(onClick = { click { vm.closeApp(state.foregroundAppId) } }, modifier = Modifier.size(28.dp)) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Close app", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                        IconButton(onClick = { click { vm.refreshTvInfo() } }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Sync", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+        } else {
+            PillActionKey(
+                label = "Scan & pair your LG TV",
+                icon = Icons.Rounded.WifiFind,
+                accent = true,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { click { onOpenConnect() } }
+            )
+        }
+
+        // HERO: Tactile Circular D-Pad Wheel
+        Box(
+            modifier = Modifier
+                .size(226.dp)
+                .clip(CircleShape)
+                .background(SurfaceCard)
+                .border(1.5.dp, Hairline, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            // Up
+            IconButton(
+                onClick = { click { vm.sendButton("UP") } },
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(56.dp)
+            ) {
+                Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Up", tint = TextPrimary, modifier = Modifier.size(32.dp))
+            }
+            // Down
+            IconButton(
+                onClick = { click { vm.sendButton("DOWN") } },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).size(56.dp)
+            ) {
+                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Down", tint = TextPrimary, modifier = Modifier.size(32.dp))
+            }
+            // Left
+            IconButton(
+                onClick = { click { vm.sendButton("LEFT") } },
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = 8.dp).size(56.dp)
+            ) {
+                Icon(Icons.Rounded.KeyboardArrowLeft, contentDescription = "Left", tint = TextPrimary, modifier = Modifier.size(32.dp))
+            }
+            // Right
+            IconButton(
+                onClick = { click { vm.sendButton("RIGHT") } },
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).size(56.dp)
+            ) {
+                Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = "Right", tint = TextPrimary, modifier = Modifier.size(32.dp))
+            }
+            // Center OK Disc
+            Surface(
+                onClick = { click { vm.sendButton("ENTER") } },
+                modifier = Modifier.size(82.dp),
+                shape = CircleShape,
+                color = SurfaceKey,
+                border = BorderStroke(2.dp, AccentAmber)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "OK",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = AccentAmber,
+                        letterSpacing = 0.8.sp
+                    )
+                }
+            }
+        }
+
+        // Clean Navigation Row: Back / Home / Menu / Info
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            CircleIconKey(icon = Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", size = 50.dp) { click { vm.sendButton("BACK") } }
+            CircleIconKey(icon = Icons.Rounded.Home, contentDescription = "Home", size = 50.dp) { click { vm.sendButton("HOME") } }
+            CircleIconKey(icon = Icons.Rounded.Menu, contentDescription = "Menu", size = 50.dp) { click { vm.sendButton("MENU") } }
+            CircleIconKey(icon = Icons.Rounded.Info, contentDescription = "Info", size = 50.dp) { click { vm.sendButton("INFO") } }
+        }
+
+        // Physical Side-by-Side Rockers: Volume | Center Quick Buttons | Channel
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Left Vertical Volume Rocker
+            Surface(
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(28.dp),
+                color = SurfaceCard,
+                border = BorderStroke(1.dp, Hairline.copy(alpha = 0.7f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    IconButton(onClick = { click { vm.volumeUp() } }, modifier = Modifier.fillMaxWidth().height(42.dp)) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Volume up", tint = TextPrimary)
+                    }
+                    Text(
+                        text = if (state.muted) "MUTE" else "${state.volume}%",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
+                        color = if (state.muted) AccentRed else AccentAmber
+                    )
+                    IconButton(onClick = { click { vm.volumeDown() } }, modifier = Modifier.fillMaxWidth().height(42.dp)) {
+                        Icon(Icons.Rounded.Remove, contentDescription = "Volume down", tint = TextPrimary)
+                    }
+                }
+            }
+
+            // Center Stack: Mute + Audio Output + Numpad
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                CircleIconKey(
+                    icon = if (state.muted) Icons.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                    contentDescription = "Mute",
+                    size = 48.dp,
+                    danger = state.muted,
+                    onClick = { click { vm.toggleMute() } }
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CircleIconKey(
+                        icon = Icons.Rounded.Speaker,
+                        contentDescription = "Audio output",
+                        size = 44.dp,
+                        iconSize = 19.dp,
+                        onClick = { click { showAudioSheet = true } }
+                    )
+                    CircleIconKey(
+                        icon = Icons.Rounded.Dialpad,
+                        contentDescription = "Numpad",
+                        size = 44.dp,
+                        iconSize = 19.dp,
+                        onClick = { click { showNumpadSheet = true } }
+                    )
+                }
+            }
+
+            // Right Vertical Channel Rocker
+            Surface(
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(28.dp),
+                color = SurfaceCard,
+                border = BorderStroke(1.dp, Hairline.copy(alpha = 0.7f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    IconButton(onClick = { click { vm.channelUp() } }, modifier = Modifier.fillMaxWidth().height(42.dp)) {
+                        Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Channel up", tint = TextPrimary)
+                    }
+                    Text(
+                        text = "CH",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextSecondary
+                    )
+                    IconButton(onClick = { click { vm.channelDown() } }, modifier = Modifier.fillMaxWidth().height(42.dp)) {
+                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Channel down", tint = TextPrimary)
+                    }
+                }
+            }
+        }
+
+        // Slim Media Transport Row
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CircleIconKey(icon = Icons.Rounded.Replay10, contentDescription = "Rewind", size = 44.dp) { click { vm.media("rewind") } }
+            CircleIconKey(icon = Icons.Rounded.PlayArrow, contentDescription = "Play", size = 46.dp, accent = true) { click { vm.media("play") } }
+            CircleIconKey(icon = Icons.Rounded.Pause, contentDescription = "Pause", size = 46.dp) { click { vm.media("pause") } }
+            CircleIconKey(icon = Icons.Rounded.Forward10, contentDescription = "Fast forward", size = 44.dp) { click { vm.media("ff") } }
+        }
+    }
+
+    // Numpad BottomSheet
+    if (showNumpadSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showNumpadSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = SurfaceCard
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Numpad", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                listOf(listOf(1, 2, 3), listOf(4, 5, 6), listOf(7, 8, 9)).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { d ->
+                            PillActionKey(
+                                label = d.toString(),
+                                modifier = Modifier.weight(1f).height(50.dp),
+                                onClick = { click { vm.sendNumber(d) } }
+                            )
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PillActionKey(label = "Dash", modifier = Modifier.weight(1f).height(50.dp), onClick = { click { vm.sendButton("DASH") } })
+                    PillActionKey(label = "0", modifier = Modifier.weight(1f).height(50.dp), onClick = { click { vm.sendNumber(0) } })
+                    PillActionKey(label = "List", modifier = Modifier.weight(1f).height(50.dp), onClick = { click { vm.sendButton("LIST") } })
+                }
+            }
+        }
+    }
+
+    // Audio Output & Volume Rocker Hijack BottomSheet
+    if (showAudioSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showAudioSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = SurfaceCard
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text("Audio & volume", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+
+                // Direct Volume Slider
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, tint = AccentAmber, modifier = Modifier.size(20.dp))
+                    Slider(
+                        value = state.volume.toFloat(),
+                        onValueChange = { vm.setVolume(it.toInt()) },
+                        valueRange = 0f..100f,
+                        colors = SliderDefaults.colors(thumbColor = TextPrimary, activeTrackColor = AccentAmber, inactiveTrackColor = SurfaceKey),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("${state.volume}%", fontSize = 13.sp, fontFamily = FontFamily.Monospace, color = AccentAmber)
+                }
+
+                // Output Sinks
+                LG_SOUND_OUTPUTS.chunked(2).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { opt ->
+                            val sel = state.soundOutput.equals(opt.id, ignoreCase = true)
+                            PillActionKey(
+                                label = opt.label,
+                                icon = if (sel) Icons.Rounded.Check else Icons.Rounded.Speaker,
+                                accent = sel,
+                                modifier = Modifier.weight(1f),
+                                onClick = { click { vm.changeSoundOutput(opt.id, opt.label) } }
+                            )
+                        }
+                    }
+                }
+
+                // Physical Volume Keys Hijack Toggle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Icons.Rounded.PhoneAndroid, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(20.dp))
+                        Column {
+                            Text("Hardware volume keys control TV", fontSize = 13.sp, color = TextPrimary)
+                            Text("Use your phone side buttons for TV volume", fontSize = 11.sp, color = TextSecondary)
+                        }
+                    }
+                    Switch(
+                        checked = state.volumeRockerHijack,
+                        onCheckedChange = { click { vm.toggleVolumeRockerHijack(it) } },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = SurfaceDeep,
+                            checkedTrackColor = AccentAmber,
+                            uncheckedThumbColor = TextSecondary,
+                            uncheckedTrackColor = SurfaceKey
+                        )
+                    )
+                }
+            }
+        }
+    }
+}
+
+// =========================================================================
+// TAB 2: TOUCH — Full-Screen Precision Trackpad + Clean Action Dock
+// =========================================================================
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TouchTab(state: RemoteUiState, vm: RemoteViewModel, click: (() -> Unit) -> Unit) {
+    var showKeyboardSheet by remember { mutableStateOf(false) }
+    var showBeamSheet by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Massive Edge-to-Edge Trackpad (~80% of viewport!)
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(SurfaceCard)
+                .border(1.dp, Hairline, RoundedCornerShape(24.dp))
+                .pointerInput(state.pointerSensitivity) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        var totalMove = 0f
+                        var hadMultiTouch = false
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val pressedChanges = event.changes.filter { it.pressed }
+                            if (pressedChanges.isEmpty()) break
+
+                            if (pressedChanges.size >= 2) {
+                                hadMultiTouch = true
+                                var sumX = 0f
+                                var sumY = 0f
+                                for (change in pressedChanges) {
+                                    val delta = change.positionChange()
+                                    sumX += delta.x
+                                    sumY += delta.y
+                                    change.consume()
+                                }
+                                val avgX = sumX / pressedChanges.size
+                                val avgY = sumY / pressedChanges.size
+                                totalMove += abs(avgX) + abs(avgY)
+                                val sdx = (avgX * state.pointerSensitivity * 0.6f).toInt()
+                                val sdy = (avgY * state.pointerSensitivity * 0.6f).toInt()
+                                if (sdx != 0 || sdy != 0) vm.scrollPointer(sdx, sdy)
+                            } else if (!hadMultiTouch) {
+                                val change = pressedChanges.first()
+                                val delta = change.positionChange()
+                                if (delta != Offset.Zero) {
+                                    totalMove += abs(delta.x) + abs(delta.y)
+                                    val dx = (delta.x * state.pointerSensitivity).toInt()
+                                    val dy = (delta.y * state.pointerSensitivity).toInt()
+                                    if (dx != 0 || dy != 0) vm.movePointer(dx, dy)
+                                    change.consume()
+                                }
+                            }
+                        }
+                        if (!hadMultiTouch && totalMove < 14f) {
+                            click { vm.clickPointer() }
+                        }
+                    }
+                }
+        ) {
+            // Subtle center guide
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.TouchApp,
+                    contentDescription = null,
+                    tint = TextSecondary.copy(alpha = 0.28f),
+                    modifier = Modifier.size(44.dp)
+                )
+                Text("Swipe to move, tap to click", fontSize = 13.sp, color = TextSecondary.copy(alpha = 0.55f))
+                Text("Two-finger drag to scroll", fontSize = 11.sp, color = TextSecondary.copy(alpha = 0.38f))
+            }
+
+            // Quiet sensitivity toggle chip in top-right corner
+            Surface(
+                onClick = {
+                    val next = when {
+                        state.pointerSensitivity < 1.5f -> 1.8f
+                        state.pointerSensitivity < 2.4f -> 2.6f
+                        state.pointerSensitivity < 3.2f -> 3.4f
+                        else -> 1.2f
+                    }
+                    click { vm.updatePointerSensitivity(next) }
+                },
+                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+                shape = RoundedCornerShape(10.dp),
+                color = SurfaceKey.copy(alpha = 0.9f)
+            ) {
+                Text(
+                    text = String.format(Locale.US, "%.1fx", state.pointerSensitivity),
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = AccentAmber,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                )
+            }
+        }
+
+        // Clean 1-Row Bottom Dock
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            PillActionKey(
+                label = "Back",
+                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                modifier = Modifier.weight(1f),
+                onClick = { click { vm.sendButton("BACK") } }
+            )
+            PillActionKey(
+                label = "Keyboard",
+                icon = Icons.Rounded.Keyboard,
+                accent = true,
+                modifier = Modifier.weight(1f),
+                onClick = { click { showKeyboardSheet = true } }
+            )
+            PillActionKey(
+                label = "Beam",
+                icon = Icons.Rounded.Language,
+                modifier = Modifier.weight(1f),
+                onClick = { click { showBeamSheet = true } }
+            )
+        }
+    }
+
+    if (showKeyboardSheet) {
+        var kbText by remember { mutableStateOf("") }
+        ModalBottomSheet(
+            onDismissRequest = { showKeyboardSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = SurfaceCard
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("TV keyboard", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                OutlinedTextField(
+                    value = kbText,
+                    onValueChange = { kbText = it },
+                    label = { Text("Type into TV search bar") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = deckTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PillActionKey(label = "Backspace", icon = Icons.AutoMirrored.Rounded.Backspace, modifier = Modifier.weight(1f), onClick = { click { vm.backspace() } })
+                    PillActionKey(label = "Enter", icon = Icons.AutoMirrored.Rounded.KeyboardReturn, modifier = Modifier.weight(1f), onClick = { click { vm.sendEnter() } })
+                    PillActionKey(
+                        label = "Send",
+                        filledAccent = true,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            if (kbText.isNotEmpty()) {
+                                click { vm.sendText(kbText) }
+                                kbText = ""
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showBeamSheet) {
+        var ytQuery by remember { mutableStateOf("") }
+        var urlText by remember { mutableStateOf("") }
+        ModalBottomSheet(
+            onDismissRequest = { showBeamSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = SurfaceCard
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text("Beam to TV", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                OutlinedTextField(
+                    value = ytQuery,
+                    onValueChange = { ytQuery = it },
+                    label = { Text("YouTube link or search query") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = deckTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                PillActionKey(
+                    label = "Play on YouTube TV",
+                    icon = Icons.Rounded.PlayArrow,
+                    filledAccent = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        if (ytQuery.isNotBlank()) {
+                            click { vm.playYoutubeNative(ytQuery) }
+                            ytQuery = ""
+                            showBeamSheet = false
+                        }
+                    }
+                )
+                HorizontalDivider(color = Hairline)
+                OutlinedTextField(
+                    value = urlText,
+                    onValueChange = { urlText = it },
+                    label = { Text("Web URL for TV browser") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = deckTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                PillActionKey(
+                    label = "Open in TV browser",
+                    icon = Icons.Rounded.Language,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        if (urlText.isNotBlank()) {
+                            click { vm.openUrl(urlText) }
+                            urlText = ""
+                            showBeamSheet = false
+                        }
+                    }
+                )
+            }
+        }
+    }
+}
+
+// =========================================================================
+// TAB 5: DECK — Clean Apps, HDMI Inputs & Sheet-Based Tools
+// =========================================================================
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DeckTab(state: RemoteUiState, vm: RemoteViewModel, click: (() -> Unit) -> Unit) {
+    var activeSheet by remember { mutableStateOf<String?>(null) }
+    var appSearch by remember { mutableStateOf("") }
+    val filteredApps = remember(state.apps, appSearch) {
+        val q = appSearch.trim().lowercase(Locale.US)
+        if (q.isBlank()) state.apps else state.apps.filter { "${it.title} ${it.id}".lowercase(Locale.US).contains(q) }
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Grouped Tools Panel (clean iOS/Material settings list -> each opens a crisp ModalBottomSheet!)
+        item {
+            SoftPanel {
+                DeckListRow(
+                    icon = Icons.Rounded.Tune,
+                    title = "Picture & sound",
+                    subtitle = "Backlight, brightness, contrast, energy & sound mode",
+                    onClick = { click { activeSheet = "settings" } }
+                )
+                HorizontalDivider(color = Hairline.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 14.dp))
+                DeckListRow(
+                    icon = Icons.Rounded.Bolt,
+                    title = "Macros & sleep timer",
+                    subtitle = "One-tap routines and OLED auto-off timer",
+                    badge = if (state.sleepEndsAtMs != null) "ACTIVE" else null,
+                    onClick = { click { activeSheet = "macros" } }
+                )
+                HorizontalDivider(color = Hairline.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 14.dp))
+                DeckListRow(
+                    icon = Icons.Rounded.ChatBubbleOutline,
+                    title = "TV toast & alert dialog",
+                    subtitle = "Send on-screen notifications or modal prompts",
+                    onClick = { click { activeSheet = "alerts" } }
+                )
+                HorizontalDivider(color = Hairline.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 14.dp))
+                DeckListRow(
+                    icon = Icons.Rounded.Memory,
+                    title = "System apps & telemetry",
+                    subtitle = "Hidden webOS apps, hardware MACs, live event log",
+                    badge = if (state.systemApps.isNotEmpty()) "${state.systemApps.size}" else null,
+                    onClick = {
+                        click {
+                            if (state.connected && state.systemApps.isEmpty() && !state.loadingExpert) vm.loadExpertData()
+                            activeSheet = "telemetry"
+                        }
+                    }
+                )
+                HorizontalDivider(color = Hairline.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 14.dp))
+                DeckListRow(
+                    icon = Icons.Rounded.Bluetooth,
+                    title = "Bluetooth HID remote",
+                    subtitle = "Control TVs or PCs without Wi-Fi",
+                    onClick = { click { activeSheet = "bt" } }
+                )
+            }
+        }
+
+        // HDMI Inputs strip
+        if (state.inputs.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle("HDMI inputs")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        state.inputs.forEach { input ->
+                            PillActionKey(
+                                label = input.label,
+                                icon = Icons.Rounded.SettingsInputHdmi,
+                                onClick = { click { vm.switchInput(input.id) } }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Installed TV Apps (clean 2-column grid)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle("TV apps (${filteredApps.size})")
+                if (state.apps.size > 6) {
+                    OutlinedTextField(
+                        value = appSearch,
+                        onValueChange = { appSearch = it },
+                        placeholder = { Text("Filter apps", fontSize = 13.sp, color = TextSecondary) },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = deckTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+
+        if (filteredApps.isEmpty()) {
+            item {
+                Text(
+                    text = if (state.connected) "No matching apps." else "Connect to your LG TV to load installed apps.",
+                    fontSize = 13.sp,
+                    color = TextSecondary
+                )
+            }
+        } else {
+            items(filteredApps.chunked(2)) { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    pair.forEach { app ->
+                        val running = state.foregroundAppId == app.id
+                        PillActionKey(
+                            label = app.title,
+                            icon = Icons.Rounded.Apps,
+                            accent = running,
+                            modifier = Modifier.weight(1f).height(46.dp),
+                            onClick = { click { vm.launchApp(app.id) } }
+                        )
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+
+        item { Spacer(Modifier.height(10.dp)) }
+    }
+
+    // Tool Sheets
+    when (activeSheet) {
+        "settings" -> PictureSoundSheet(state, vm, click) { activeSheet = null }
+        "macros" -> MacrosSleepSheet(state, vm, click) { activeSheet = null }
+        "alerts" -> AlertsToastSheet(vm, click) { activeSheet = null }
+        "telemetry" -> TelemetrySystemAppsSheet(state, vm, click) { activeSheet = null }
+        "bt" -> BluetoothHidSheet(state, vm, click) { activeSheet = null }
+    }
+}
+
+// =========================================================================
+// CLEAN MODAL BOTTOM SHEETS (Zero inline screen clutter!)
+// =========================================================================
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ConnectionBottomSheet(
+    state: RemoteUiState,
+    vm: RemoteViewModel,
+    click: (() -> Unit) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = SurfaceCard
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("TV connection", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PillActionKey(
+                        label = if (state.scanning) "Scanning..." else "Scan Wi-Fi",
+                        icon = Icons.Rounded.WifiFind,
+                        accent = state.scanning,
+                        onClick = { click { vm.scanLan() } }
+                    )
+                    if (state.connected) {
+                        CircleIconKey(
+                            icon = Icons.Rounded.LinkOff,
+                            contentDescription = "Disconnect",
+                            size = 38.dp,
+                            iconSize = 18.dp,
+                            danger = true,
+                            onClick = { click { vm.disconnect() } }
+                        )
+                    }
+                }
+            }
+
+            // Saved Multi-Home TVs (MAC-keyed)
+            if (state.savedProfiles.isNotEmpty()) {
+                SectionTitle("Saved TVs")
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    state.savedProfiles.forEach { prof ->
+                        val active = state.connected && state.activeProfileId == prof.id
+                        FilterChip(
+                            selected = active,
+                            onClick = {
+                                click { vm.connectSavedProfile(prof) }
+                                onDismiss()
+                            },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Tv, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            label = {
+                                Text(
+                                    text = buildString {
+                                        append(prof.displayLabel)
+                                        if (prof.hasYouTube) append(" · YT")
+                                    },
+                                    fontSize = 12.sp
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = SurfaceKey,
+                                labelColor = TextPrimary,
+                                iconColor = TextSecondary,
+                                selectedContainerColor = AccentGreenSoft,
+                                selectedLabelColor = AccentGreen,
+                                selectedLeadingIconColor = AccentGreen
+                            ),
+                            border = null
+                        )
+                    }
+                }
+            }
+
+            // Discovered TVs from SSDP
+            if (state.discovered.isNotEmpty()) {
+                SectionTitle("Found on this Wi-Fi")
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    state.discovered.forEach { tv ->
+                        PillActionKey(
+                            label = "${tv.name} (${tv.ip})",
+                            icon = Icons.Rounded.Tv,
+                            accent = true,
+                            onClick = {
+                                click { vm.connect(tv.ip) }
+                                onDismiss()
+                            }
+                        )
+                    }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = state.tvIp,
+                    onValueChange = vm::updateIp,
+                    label = { Text("LG TV IP address") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = deckTextFieldColors(),
+                    modifier = Modifier.weight(1f)
+                )
+                PillActionKey(
+                    label = "Pair",
+                    filledAccent = true,
+                    onClick = { click { vm.connect() } }
+                )
+            }
+
+            OutlinedTextField(
+                value = state.tvNickname,
+                onValueChange = vm::updateNickname,
+                label = { Text("Room / Home Name (e.g. Living Room, Cabin)") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = deckTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = state.tvMac,
+                    onValueChange = vm::updateMac,
+                    label = { Text("MAC (Wake-on-LAN)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = deckTextFieldColors(),
+                    modifier = Modifier.weight(1f)
+                )
+                PillActionKey(
+                    label = "Wake",
+                    icon = Icons.Rounded.Bolt,
+                    onClick = { click { vm.wakeTv() } }
+                )
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = state.useTls, onCheckedChange = vm::toggleTls)
+                Text("WSS :3001 (2021+)", fontSize = 12.sp, color = TextPrimary)
+                Spacer(Modifier.width(12.dp))
+                Checkbox(checked = state.usePinPairing, onCheckedChange = vm::togglePinPairing)
+                Text("8-digit PIN", fontSize = 12.sp, color = TextPrimary)
+            }
+
+            if (state.awaitingPin) {
+                var pin by remember { mutableStateOf("") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = pin,
+                        onValueChange = { pin = it },
+                        label = { Text("8-digit PIN shown on TV") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = deckTextFieldColors(),
+                        modifier = Modifier.weight(1f)
+                    )
+                    PillActionKey(
+                        label = "Verify",
+                        filledAccent = true,
+                        onClick = { click { vm.submitPin(pin) } }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PictureSoundSheet(
+    state: RemoteUiState,
+    vm: RemoteViewModel,
+    click: (() -> Unit) -> Unit,
+    onDismiss: () -> Unit
+) {
+    LaunchedEffect(Unit) {
+        if (state.connected && state.settings.picture.isEmpty() && !state.loadingExpert) vm.loadExpertData()
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = SurfaceCard
+    ) {
+        val s = state.settings
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Picture & sound", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+            if (s.locked) {
+                Text("Settings require expanded permission on your TV. Tap below and accept once on TV.", fontSize = 13.sp, color = TextSecondary)
+                PillActionKey(
+                    label = "Re-pair to unlock settings",
+                    filledAccent = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { click { vm.connect(forceFresh = true) } }
+                )
+            } else {
+                listOf("backlight" to "Backlight", "brightness" to "Brightness", "contrast" to "Contrast", "color" to "Color").forEach { (key, label) ->
+                    val current = s.picture[key]?.toIntOrNull()
+                    var sliderVal by remember(current) { mutableFloatStateOf((current ?: 50).toFloat()) }
+                    Column {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(label, fontSize = 13.sp, color = TextPrimary)
+                            Text(current?.toString() ?: "-", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = AccentAmber)
+                        }
+                        Slider(
+                            value = sliderVal,
+                            onValueChange = { sliderVal = it },
+                            onValueChangeFinished = { vm.setPictureSetting(key, sliderVal.toInt()) },
+                            valueRange = 0f..100f,
+                            colors = SliderDefaults.colors(thumbColor = TextPrimary, activeTrackColor = AccentAmber, inactiveTrackColor = SurfaceKey)
+                        )
+                    }
+                }
+                SectionTitle("Energy saving")
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val cur = s.picture["energySaving"].orEmpty()
+                    ENERGY_MODES.forEach { mode ->
+                        FilterChip(
+                            selected = cur.equals(mode, true),
+                            onClick = { click { vm.setPictureSetting("energySaving", mode) } },
+                            label = { Text(mode, fontSize = 12.sp) },
+                            colors = FilterChipDefaults.filterChipColors(containerColor = SurfaceKey, labelColor = TextPrimary, selectedContainerColor = AccentAmberSoft, selectedLabelColor = AccentAmber),
+                            border = null
+                        )
+                    }
+                }
+                SectionTitle("Sound mode")
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val cur = s.sound["soundMode"].orEmpty()
+                    SOUND_MODES.forEach { mode ->
+                        FilterChip(
+                            selected = cur.equals(mode, true),
+                            onClick = { click { vm.setSoundSetting("soundMode", mode) } },
+                            label = { Text(mode, fontSize = 12.sp) },
+                            colors = FilterChipDefaults.filterChipColors(containerColor = SurfaceKey, labelColor = TextPrimary, selectedContainerColor = AccentAmberSoft, selectedLabelColor = AccentAmber),
+                            border = null
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MacrosSleepSheet(
+    state: RemoteUiState,
+    vm: RemoteViewModel,
+    click: (() -> Unit) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var sleepTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(state.sleepEndsAtMs) {
+        while (state.sleepEndsAtMs != null) {
+            sleepTick = System.currentTimeMillis()
+            delay(1000)
+        }
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = SurfaceCard
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Sleep timer", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                state.sleepEndsAtMs?.let { ends ->
+                    SoftBadge(text = "${formatDurationSec(((ends - sleepTick) / 1000L).coerceAtLeast(0L).toDouble())} left")
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillActionKey(label = "15m OLED", modifier = Modifier.weight(1f), onClick = { click { vm.startSleepTimer(15, "screen_off") } })
+                PillActionKey(label = "30m OLED", modifier = Modifier.weight(1f), onClick = { click { vm.startSleepTimer(30, "screen_off") } })
+                PillActionKey(label = "60m Off", modifier = Modifier.weight(1f), onClick = { click { vm.startSleepTimer(60, "power_off") } })
+            }
+            if (state.sleepEndsAtMs != null) {
+                PillActionKey(label = "Cancel timer", danger = true, modifier = Modifier.fillMaxWidth(), onClick = { click { vm.cancelSleepTimer() } })
+            }
+            HorizontalDivider(color = Hairline)
+            Text("One-tap macros", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+            MacroEngine.builtins.forEach { macro ->
+                Surface(
+                    onClick = { click { vm.runMacro(macro) } },
+                    shape = RoundedCornerShape(14.dp),
+                    color = SurfaceKey
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(macro.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                        Text(macro.description, fontSize = 12.sp, color = TextSecondary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AlertsToastSheet(
+    vm: RemoteViewModel,
+    click: (() -> Unit) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var toastMsg by remember { mutableStateOf("") }
+    var alertTitle by remember { mutableStateOf("OpenLG Deck") }
+    var alertMsg by remember { mutableStateOf("") }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = SurfaceCard
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("On-screen TV toast", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = toastMsg,
+                    onValueChange = { toastMsg = it },
+                    label = { Text("Toast message") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = deckTextFieldColors(),
+                    modifier = Modifier.weight(1f)
+                )
+                PillActionKey(
+                    label = "Send",
+                    filledAccent = true,
+                    onClick = {
+                        if (toastMsg.isNotBlank()) {
+                            click { vm.sendToast(toastMsg.trim()) }
+                            toastMsg = ""
+                        }
+                    }
+                )
+            }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QuickToastPresets.forEach { preset ->
+                    PillActionKey(label = preset, onClick = { click { vm.sendToast(preset) } })
+                }
+            }
+            HorizontalDivider(color = Hairline)
+            Text("Interactive TV dialog", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+            OutlinedTextField(
+                value = alertTitle,
+                onValueChange = { alertTitle = it },
+                label = { Text("Dialog title") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = deckTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = alertMsg,
+                    onValueChange = { alertMsg = it },
+                    label = { Text("Message with OK button on TV") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = deckTextFieldColors(),
+                    modifier = Modifier.weight(1f)
+                )
+                PillActionKey(
+                    label = "Show",
+                    filledAccent = true,
+                    onClick = {
+                        if (alertMsg.isNotBlank()) {
+                            click { vm.sendAlert(alertTitle.trim(), alertMsg.trim()) }
+                            alertMsg = ""
+                        }
+                    }
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TelemetrySystemAppsSheet(
+    state: RemoteUiState,
+    vm: RemoteViewModel,
+    click: (() -> Unit) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var search by remember { mutableStateOf("") }
+    val filtered = remember(state.systemApps, search) {
+        val q = search.trim().lowercase(Locale.US)
+        if (q.isBlank()) state.systemApps else state.systemApps.filter { "${it.title} ${it.id}".lowercase(Locale.US).contains(q) }
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = SurfaceCard
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("Hardware & system apps", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+            InfoPair("Model", state.systemInfo.modelName.ifBlank { state.tvModelLabel.ifBlank { "-" } })
+            InfoPair("Wi-Fi MAC", state.connectionInfo.wifiMac.ifBlank { "-" })
+            InfoPair("Wired MAC", state.connectionInfo.wiredMac.ifBlank { "-" })
+            InfoPair("P2P MAC", state.connectionInfo.p2pMac.ifBlank { "-" })
+            InfoPair("Power / Audio", "${state.powerState.ifBlank { "-" }}  ${state.soundOutput.ifBlank { "-" }}")
+
+            if (state.eventFeed.isNotEmpty()) {
+                HorizontalDivider(color = Hairline)
+                SectionTitle("Recent activity")
+                state.eventFeed.take(10).forEach { ev ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(ev.time, fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = TextSecondary)
+                        SoftBadge(text = ev.kind)
+                        Text(ev.text, fontSize = 12.sp, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+
+            HorizontalDivider(color = Hairline)
+            SectionTitle("System apps (${filtered.size})")
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                placeholder = { Text("Search hidden/system apps", fontSize = 13.sp, color = TextSecondary) },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = deckTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            filtered.take(30).forEach { app ->
+                PillActionKey(
+                    label = "${app.title} (${app.id})",
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { click { vm.launchApp(app.id) } }
+                )
+            }
+        }
+    }
+}
+
+@SuppressLint("MissingPermission")
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BluetoothHidSheet(
+    state: RemoteUiState,
+    vm: RemoteViewModel,
+    click: (() -> Unit) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val btState by vm.btHidState.collectAsState()
+    val btPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) vm.startBluetoothHid()
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = SurfaceCard
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Bluetooth HID fallback", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                SoftBadge(
+                    text = if (btState.connected) "LINKED" else if (btState.registered) "READY" else "OFF",
+                    color = if (btState.connected) AccentGreen else AccentAmber,
+                    bgColor = if (btState.connected) AccentGreenSoft else AccentAmberSoft
+                )
+            }
+            Text(btState.status, fontSize = 13.sp, color = TextSecondary)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!btState.registered) {
+                    PillActionKey(
+                        label = "Enable Bluetooth HID",
+                        icon = Icons.Rounded.Bluetooth,
+                        filledAccent = true,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            click {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !vm.hasBluetoothPermission()) {
+                                    btPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                                } else {
+                                    vm.startBluetoothHid()
+                                }
+                            }
+                        }
+                    )
+                } else {
+                    PillActionKey(label = "Refresh hosts", icon = Icons.Rounded.Refresh, modifier = Modifier.weight(1f), onClick = { click { vm.refreshBondedBtHosts() } })
+                    PillActionKey(label = "Stop HID", danger = true, modifier = Modifier.weight(1f), onClick = { click { vm.stopBluetoothHid() } })
+                }
+            }
+            if (btState.registered && state.bondedBtHosts.isNotEmpty()) {
+                state.bondedBtHosts.take(6).forEach { device ->
+                    val label = runCatching { device.name }.getOrNull().orEmpty().ifBlank { device.address }
+                    PillActionKey(
+                        label = label,
+                        icon = Icons.Rounded.Bluetooth,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { click { vm.connectBluetoothHost(device) } }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InfoPair(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, fontSize = 12.sp, color = TextSecondary)
+        Text(value, fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}

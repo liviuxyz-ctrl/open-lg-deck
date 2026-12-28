@@ -1,0 +1,24 @@
+# Logs & OS junk
+*.log
+.DS_Store
+Thumbs.db
+
+# Node / Web Bridge
+web-bridge/node_modules/
+web-bridge/.env
+web-bridge/data/
+
+# Android / Gradle
+android/.gradle/
+android/local.properties
+android/.idea/
+android/build/
+android/app/build/
+android/*.iml
+android/captures/
+android/.cxx/
+
+# Local zword analysis stores (never commit APKs or stores)
+*.apk
+*.apks
+.zword/

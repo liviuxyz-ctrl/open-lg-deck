@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 290" width="900" height="290" role="img" aria-label="LG webOS SSAP handshake, pointer input socket, and Wake-on-LAN flow">
+  <defs>
+    <marker id="arr2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38BDF8"/>
+    </marker>
+    <marker id="arr3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#FF6B9D"/>
+    </marker>
+  </defs>
+
+  <rect width="900" height="290" rx="16" fill="#0B1120" stroke="#1E293B" stroke-width="1.5"/>
+  <text x="28" y="34" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#F8FAFC">LG webOS Protocol Sequence (Zero Magic, Pure LAN)</text>
+
+  <!-- Lifelines -->
+  <rect x="86" y="54" width="160" height="32" rx="8" fill="#1E1B4B" stroke="#818CF8"/>
+  <text x="166" y="75" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#E0E7FF">OpenLG Client</text>
+  <line x1="166" y1="86" x2="166" y2="270" stroke="#334155" stroke-dasharray="4 4"/>
+
+  <rect x="654" y="54" width="160" height="32" rx="8" fill="#3B0764" stroke="#FF2E63"/>
+  <text x="734" y="75" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#FCE7F3">LG webOS TV</text>
+  <line x1="734" y1="86" x2="734" y2="270" stroke="#334155" stroke-dasharray="4 4"/>
+
+  <!-- Step 1 -->
+  <line x1="170" y1="112" x2="726" y2="112" stroke="#38BDF8" stroke-width="1.8" marker-end="url(#arr2)"/>
+  <text x="450" y="106" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#BAE6FD">1. UDP M-SEARCH 239.255.255.250:1900 (urn:lge-com:service:webos-second-screen:1)</text>
+
+  <!-- Step 2 -->
+  <line x1="730" y1="142" x2="174" y2="142" stroke="#FF6B9D" stroke-width="1.8" marker-end="url(#arr3)"/>
+  <text x="450" y="136" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#FBCFE8">2. SSDP 200 OK → TV IP + Model + MAC (for Wake-on-LAN)</text>
+
+  <!-- Step 3 -->
+  <line x1="170" y1="174" x2="726" y2="174" stroke="#38BDF8" stroke-width="1.8" marker-end="url(#arr2)"/>
+  <text x="450" y="168" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#BAE6FD">3. WS connect :3000 / :3001 → { type: "register", payload: { manifest, client-key } }</text>
+
+  <!-- Step 4 -->
+  <line x1="730" y1="204" x2="174" y2="204" stroke="#FF6B9D" stroke-width="1.8" marker-end="url(#arr3)"/>
+  <text x="450" y="198" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#FBCFE8">4. TV shows Accept Prompt / PIN → returns { type: "registered", client-key }</text>
+
+  <!-- Step 5 -->
+  <line x1="170" y1="236" x2="726" y2="236" stroke="#38BDF8" stroke-width="1.8" marker-end="url(#arr2)"/>
+  <text x="450" y="230" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#BAE6FD">5. SSAP commands (ssap://audio/setVolume, launcher/launch, ime/insertText, createToast)</text>
+
+  <!-- Step 6 -->
+  <line x1="170" y1="264" x2="726" y2="264" stroke="#A855F7" stroke-width="1.8" marker-end="url(#arr2)"/>
+  <text x="450" y="258" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#E9D5FF">6. Pointer Input Socket → "type:button\nname:HOME\n\n" &amp; "type:move\ndx:12\ndy:-4\n\n"</text>
+</svg>

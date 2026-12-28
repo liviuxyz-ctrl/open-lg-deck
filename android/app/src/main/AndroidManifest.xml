@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 🧹 ONLY 5 MINIMAL PERMISSIONS TOTAL (vs 17+ in typical "free" store remotes!) -->
+    <!-- 1. Talk to your LG TV over local Wi-Fi (WebSocket :3000/:3001 + UDP) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 2. Check Wi-Fi state & LAN subnet for Wake-on-LAN -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- 3. Hold WifiManager.MulticastLock briefly during SSDP discovery -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- 4. Crispy haptic clicks on remote buttons & hardware volume rocker -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 5. Optional Bluetooth HID fallback (Android 12+, never asks for location!) -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_CONNECT"
+        android:usesPermissionFlags="neverForLocation" />
+
+    <!-- Bluetooth is strictly optional — Wi-Fi LG webOS works fine without it -->
+    <uses-feature
+        android:name="android.hardware.bluetooth"
+        android:required="false" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="OpenLG Deck"
+        android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

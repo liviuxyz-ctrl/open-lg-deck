@@ -1,0 +1,16 @@
+{
+  "name": "open-lg-deck-bridge",
+  "version": "0.1.0",
+  "description": "Zero-dependency LG webOS LAN bridge, Browser Deck PWA, and offline Mock LG TV simulator.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "demo": "node src/server.mjs --demo",
+    "sim": "node src/sim/mock-lg-tv.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

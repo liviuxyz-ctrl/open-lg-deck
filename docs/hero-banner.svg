@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 240" width="900" height="240" role="img" aria-label="OpenLG Deck — Clean-room LG webOS remote for Android and Browser">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B0F1A"/>
+      <stop offset="55%" stop-color="#141B2D"/>
+      <stop offset="100%" stop-color="#1E112A"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF2E63"/>
+      <stop offset="50%" stop-color="#FF6B9D"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#172554"/>
+      <stop offset="100%" stop-color="#3B0764"/>
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="900" height="240" rx="20" fill="url(#bg)"/>
+  <rect x="1" y="1" width="898" height="238" rx="19" fill="none" stroke="#2D3748" stroke-width="1.5"/>
+
+  <!-- Subtle grid dots -->
+  <g fill="#334155" opacity="0.35">
+    <circle cx="48" cy="40" r="2"/><circle cx="78" cy="40" r="2"/><circle cx="108" cy="40" r="2"/>
+    <circle cx="48" cy="70" r="2"/><circle cx="78" cy="70" r="2"/><circle cx="108" cy="70" r="2"/>
+    <circle cx="792" cy="170" r="2"/><circle cx="822" cy="170" r="2"/><circle cx="852" cy="170" r="2"/>
+    <circle cx="792" cy="200" r="2"/><circle cx="822" cy="200" r="2"/><circle cx="852" cy="200" r="2"/>
+  </g>
+
+  <!-- Left: Clean TV silhouette -->
+  <g transform="translate(80, 52)">
+    <rect x="0" y="0" width="168" height="106" rx="12" fill="#0F172A" stroke="url(#accent)" stroke-width="2.5"/>
+    <rect x="8" y="8" width="152" height="90" rx="7" fill="url(#screen)"/>
+    <!-- Toast notification preview on TV -->
+    <rect x="22" y="24" width="124" height="26" rx="6" fill="#0F172A" fill-opacity="0.82" stroke="#38BDF8" stroke-width="1"/>
+    <circle cx="34" cy="37" r="4.5" fill="#FF2E63"/>
+    <rect x="44" y="33" width="88" height="7" rx="3.5" fill="#E2E8F0"/>
+    <!-- App tiles -->
+    <rect x="22" y="60" width="36" height="26" rx="5" fill="#FF2E63" opacity="0.85"/>
+    <rect x="66" y="60" width="36" height="26" rx="5" fill="#38BDF8" opacity="0.85"/>
+    <rect x="110" y="60" width="36" height="26" rx="5" fill="#A855F7" opacity="0.85"/>
+    <!-- Stand -->
+    <rect x="66" y="106" width="36" height="10" rx="2" fill="#475569"/>
+    <rect x="44" y="116" width="80" height="6" rx="3" fill="#64748B"/>
+  </g>
+
+  <!-- Signal waves between TV and Remote -->
+  <g stroke="url(#accent)" fill="none" stroke-width="2.5" stroke-linecap="round" filter="url(#glow)">
+    <path d="M 272 104 Q 290 88 272 72" opacity="0.45"/>
+    <path d="M 288 114 Q 312 88 288 62" opacity="0.75"/>
+    <path d="M 304 124 Q 334 88 304 52" opacity="1"/>
+  </g>
+
+  <!-- Center: Brand & Copy -->
+  <g transform="translate(362, 74)">
+    <text x="0" y="24" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="38" font-weight="800" fill="#F8FAFC" letter-spacing="-0.8">OpenLG Deck</text>
+    <text x="0" y="54" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="16" font-weight="500" fill="#94A3B8">Zero-bloat LG webOS remote · Native Android + Browser Deck</text>
+    <rect x="0" y="72" width="108" height="24" rx="12" fill="#FF2E63" fill-opacity="0.18" stroke="#FF2E63" stroke-width="1"/>
+    <text x="54" y="88" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#FDA4AF">0 AD SDKS</text>
+    <rect x="118" y="72" width="126" height="24" rx="12" fill="#38BDF8" fill-opacity="0.18" stroke="#38BDF8" stroke-width="1"/>
+    <text x="181" y="88" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#7DD3FC">SSAP + WOL + IME</text>
+    <rect x="254" y="72" width="136" height="24" rx="12" fill="#A855F7" fill-opacity="0.18" stroke="#A855F7" stroke-width="1"/>
+    <text x="322" y="88" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#D8B4FE">MACROS + OLED OFF</text>
+  </g>
+
+  <!-- Right: Sleek Remote silhouette -->
+  <g transform="translate(778, 42)">
+    <rect x="0" y="0" width="66" height="156" rx="18" fill="#0F172A" stroke="#475569" stroke-width="2"/>
+    <circle cx="20" cy="22" r="7" fill="#FF2E63"/>
+    <circle cx="46" cy="22" r="5" fill="#334155"/>
+    <!-- D-Pad -->
+    <circle cx="33" cy="64" r="21" fill="#1E293B" stroke="#38BDF8" stroke-width="1.5"/>
+    <circle cx="33" cy="64" r="8" fill="#38BDF8"/>
+    <!-- Touchpad / Macro pills -->
+    <rect x="13" y="96" width="40" height="26" rx="7" fill="#1E293B" stroke="#A855F7" stroke-width="1.2"/>
+    <rect x="13" y="130" width="17" height="12" rx="4" fill="#334155"/>
+    <rect x="36" y="130" width="17" height="12" rx="4" fill="#334155"/>
+  </g>
+</svg>

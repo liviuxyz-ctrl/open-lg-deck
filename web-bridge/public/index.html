@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>OpenLG Deck — Hardware Remote Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="console-shell">
+
+    <!-- Top Hardware Status Strip -->
+    <header class="status-strip" aria-label="Hardware status">
+      <div class="brand-block">
+        <span id="conn-led" class="led led-off" aria-hidden="true"></span>
+        <div class="brand-text">
+          <h1 class="brand-name">OpenLG Deck</h1>
+          <span id="status-line" class="status-sub">Checking local bridge…</span>
+        </div>
+      </div>
+
+      <div class="telemetry-bar" aria-label="Live TV telemetry">
+        <div class="telemetry-cell">
+          <span class="telemetry-key">Model</span>
+          <span id="readout-model" class="telemetry-val">—</span>
+        </div>
+        <div class="telemetry-cell">
+          <span class="telemetry-key">MAC</span>
+          <span id="readout-mac" class="telemetry-val mono">—</span>
+        </div>
+        <div class="telemetry-cell">
+          <span class="telemetry-key">Foreground</span>
+          <span id="readout-app" class="telemetry-val">—</span>
+        </div>
+        <div class="telemetry-cell telemetry-num">
+          <span class="telemetry-key">Volume</span>
+          <span id="readout-vol" class="telemetry-val mono">--</span>
+        </div>
+        <div id="readout-sleep-cell" class="telemetry-cell telemetry-num hidden">
+          <span class="telemetry-key">Sleep</span>
+          <span id="readout-sleep" class="telemetry-val mono amber-text">--:--</span>
+        </div>
+      </div>
+
+      <div class="strip-actions">
+        <button id="btn-toggle-drawer" class="hw-chip" type="button" aria-expanded="false" aria-controls="conn-drawer">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg>
+          <span>Connection</span>
+          <svg class="ico ico-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Collapsible Connection & Pairing Drawer -->
+    <section id="conn-drawer" class="conn-drawer hidden" aria-label="TV connection settings">
+      <div class="drawer-grid">
+        <div class="drawer-group">
+          <label class="field-label" for="ip-input">TV address</label>
+          <div class="field-row">
+            <input id="ip-input" class="hw-input mono" type="text" placeholder="192.168.1.42" autocomplete="off" />
+            <select id="pair-mode" class="hw-select" aria-label="Pairing mode">
+              <option value="PROMPT">Prompt</option>
+              <option value="PIN">8-Digit PIN</option>
+            </select>
+            <label class="hw-check" title="Use encrypted wss:// on port 3001">
+              <input id="tls-check" type="checkbox" />
+              <span class="mono">:3001</span>
+            </label>
+            <button id="btn-connect" class="hw-btn hw-btn-amber" type="button">Connect</button>
+            <button id="btn-disconnect" class="hw-btn" type="button">Disconnect</button>
+            <button id="btn-scan" class="hw-btn" type="button">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>
+              Scan LAN
+            </button>
+          </div>
+        </div>
+
+        <div class="drawer-group drawer-wol">
+          <label class="field-label" for="wol-mac-input">Room label &amp; Wake-on-LAN MAC</label>
+          <div class="field-row">
+            <input id="room-name-input" class="hw-input" type="text" placeholder="Living Room TV" autocomplete="off" />
+            <button id="btn-save-room" class="hw-btn" type="button">Save Name</button>
+            <input id="wol-mac-input" class="hw-input mono" type="text" placeholder="Auto-detected MAC" autocomplete="off" />
+            <button id="btn-wol" class="hw-btn" type="button">Wake TV</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Inline 8-Digit PIN Pairing Bar -->
+      <div id="pin-bar" class="pin-bar hidden" role="region" aria-label="TV PIN pairing">
+        <div class="pin-copy">
+          <span class="led led-amber" aria-hidden="true"></span>
+          <span>Enter the 8-digit PIN shown on your LG TV screen</span>
+        </div>
+        <div class="field-row">
+          <input id="pin-input" class="hw-input mono pin-input" type="text" inputmode="numeric" maxlength="12" placeholder="12345678" autocomplete="one-time-code" />
+          <button id="btn-submit-pin" class="hw-btn hw-btn-amber" type="button">Pair PIN</button>
+        </div>
+      </div>
+
+      <div id="discovered-list" class="discovered-strip"></div>
+    </section>
+
+    <!-- Live Simulated TV HUD (shown automatically in --demo mode) -->
+    <section id="sim-hud" class="sim-hud hidden" aria-label="Simulated TV monitor">
+      <div class="sim-hud-top">
+        <div class="sim-title">
+          <span class="led led-amber" aria-hidden="true"></span>
+          <span id="sim-tv-name">LG OLED C4 (Simulated)</span>
+        </div>
+        <span id="sim-screen-badge" class="sim-pill">Screen On</span>
+      </div>
+      <div class="sim-grid">
+        <div class="sim-stat"><span>Vol</span><strong id="sim-vol" class="mono">24</strong></div>
+        <div class="sim-stat"><span>Ch</span><strong id="sim-ch" class="mono">7</strong></div>
+        <div class="sim-stat"><span>Input</span><strong id="sim-input" class="mono">HDMI_1</strong></div>
+        <div class="sim-stat"><span>App</span><strong id="sim-app">livetv</strong></div>
+        <div class="sim-stat"><span>Audio</span><strong id="sim-audio">tv_speaker</strong></div>
+        <div class="sim-stat"><span>Cursor</span><strong id="sim-cursor" class="mono">960, 540</strong></div>
+      </div>
+      <div id="sim-toast" class="sim-toast hidden"></div>
+    </section>
+
+    <!-- Main 2-Column Console Workspace -->
+    <div class="console-grid">
+
+      <!-- LEFT COLUMN: Physical Remote Chassis -->
+      <aside class="remote-chassis" aria-label="Physical remote control">
+
+        <!-- Power & Primary System Row -->
+        <div class="chassis-row row-power">
+          <button class="keycap key-power" type="button" data-action="power-off" title="Power off TV">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>
+            <span>Power</span>
+          </button>
+          <button id="btn-screen" class="keycap key-oled" type="button" title="Toggle OLED panel off while audio keeps playing">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+            <span id="btn-screen-label">OLED Off</span>
+          </button>
+          <button class="keycap" type="button" data-btn="HOME" title="Home">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            <span>Home</span>
+          </button>
+          <button class="keycap" type="button" data-btn="MENU" title="Settings">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>Settings</span>
+          </button>
+        </div>
+
+        <!-- Volume Rocker, Precision Slider & Audio Output Well -->
+        <div class="recessed-well volume-well">
+          <div class="well-header">
+            <span class="well-label">Volume</span>
+            <span id="vol-label" class="mono well-value">--</span>
+          </div>
+          <div class="volume-controls">
+            <button class="keycap key-sq" type="button" data-vol="down" aria-label="Volume down">−</button>
+            <input id="vol-slider" class="hw-slider" type="range" min="0" max="100" value="20" aria-label="Volume level" />
+            <button class="keycap key-sq" type="button" data-vol="up" aria-label="Volume up">+</button>
+            <button id="btn-mute" class="keycap key-sq" type="button" aria-label="Toggle mute" title="Mute">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+            </button>
+          </div>
+
+          <div class="audio-out-bar" role="group" aria-label="Audio output">
+            <button class="seg-btn" type="button" data-audio-out="tv_speaker">TV Speaker</button>
+            <button class="seg-btn" type="button" data-audio-out="external_arc">HDMI ARC</button>
+            <button class="seg-btn" type="button" data-audio-out="external_optical">Optical</button>
+            <button class="seg-btn" type="button" data-audio-out="bt_soundbar">Bluetooth</button>
+          </div>
+        </div>
+
+        <!-- Machined Circular D-Pad Ring + Flanking Navigation Keys -->
+        <div class="nav-deck">
+          <div class="nav-flank">
+            <button class="keycap key-compact" type="button" data-btn="BACK">Back</button>
+            <button class="keycap key-compact" type="button" data-btn="EXIT">Exit</button>
+            <button class="keycap key-compact" type="button" data-ch="down">CH −</button>
+          </div>
+
+          <div class="dpad-dish" role="group" aria-label="Directional pad">
+            <button class="dpad-dir dpad-up" type="button" data-btn="UP" aria-label="Up">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+            </button>
+            <button class="dpad-dir dpad-right" type="button" data-btn="RIGHT" aria-label="Right">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <button class="dpad-dir dpad-down" type="button" data-btn="DOWN" aria-label="Down">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <button class="dpad-dir dpad-left" type="button" data-btn="LEFT" aria-label="Left">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <button class="dpad-ok" type="button" data-btn="ENTER" aria-label="OK">OK</button>
+          </div>
+
+          <div class="nav-flank">
+            <button class="keycap key-compact" type="button" data-btn="INFO">Info</button>
+            <button class="keycap key-compact" type="button" data-btn="LIST">Guide</button>
+            <button class="keycap key-compact" type="button" data-ch="up">CH +</button>
+          </div>
+        </div>
+
+        <!-- Media Transport Strip -->
+        <div class="transport-strip" role="group" aria-label="Media playback controls">
+          <button class="keycap key-transport" type="button" data-media="rewind" aria-label="Rewind" title="Rewind">
+            <svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M11 18V6l-8.5 6 8.5 6zm.5-6 8.5 6V6l-8.5 6z"/></svg>
+          </button>
+          <button class="keycap key-transport" type="button" data-media="play" aria-label="Play" title="Play">
+            <svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+          </button>
+          <button class="keycap key-transport" type="button" data-media="pause" aria-label="Pause" title="Pause">
+            <svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+          </button>
+          <button class="keycap key-transport" type="button" data-media="stop" aria-label="Stop" title="Stop">
+            <svg class="ico" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+          </button>
+          <button class="keycap key-transport" type="button" data-media="fastForward" aria-label="Fast forward" title="Fast forward">
+            <svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z"/></svg>
+          </button>
+        </div>
+
+        <!-- Hardware Color Keys -->
+        <div class="color-strip" role="group" aria-label="Color function keys">
+          <button class="color-key color-red" type="button" data-btn="RED" aria-label="Red key"></button>
+          <button class="color-key color-green" type="button" data-btn="GREEN" aria-label="Green key"></button>
+          <button class="color-key color-yellow" type="button" data-btn="YELLOW" aria-label="Yellow key"></button>
+          <button class="color-key color-blue" type="button" data-btn="BLUE" aria-label="Blue key"></button>
+        </div>
+
+        <!-- Collapsible Numpad (0-9) -->
+        <div class="numpad-drawer">
+          <button id="btn-toggle-numpad" class="drawer-toggle" type="button" aria-expanded="false" aria-controls="numpad-grid">
+            <span>Numpad 0–9</span>
+            <svg class="ico ico-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div id="numpad-grid" class="numpad-grid hidden">
+            <button class="keycap key-num mono" type="button" data-btn="1">1</button>
+            <button class="keycap key-num mono" type="button" data-btn="2">2</button>
+            <button class="keycap key-num mono" type="button" data-btn="3">3</button>
+            <button class="keycap key-num mono" type="button" data-btn="4">4</button>
+            <button class="keycap key-num mono" type="button" data-btn="5">5</button>
+            <button class="keycap key-num mono" type="button" data-btn="6">6</button>
+            <button class="keycap key-num mono" type="button" data-btn="7">7</button>
+            <button class="keycap key-num mono" type="button" data-btn="8">8</button>
+            <button class="keycap key-num mono" type="button" data-btn="9">9</button>
+            <button class="keycap key-num key-num-zero mono" type="button" data-btn="0">0</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- RIGHT COLUMN: Power Deck -->
+      <main class="power-deck" aria-label="Power deck instruments">
+        <nav class="deck-tabs" role="tablist" aria-label="Power deck sections">
+          <button class="deck-tab active" type="button" role="tab" aria-selected="true" data-tab="airmouse">Air-Mouse</button>
+          <button class="deck-tab" type="button" role="tab" aria-selected="false" data-tab="apps">Apps &amp; Inputs</button>
+          <button class="deck-tab" type="button" role="tab" aria-selected="false" data-tab="macros">Macros &amp; Sleep</button>
+          <button class="deck-tab" type="button" role="tab" aria-selected="false" data-tab="youtube">YouTube Live</button>
+          <button class="deck-tab" type="button" role="tab" aria-selected="false" data-tab="expert">Expert &amp; Channels</button>
+        </nav>
+
+        <!-- TAB 1: Live Air-Mouse Trackpad + Keyboard & Beam URL -->
+        <section id="tab-airmouse" class="deck-panel active" role="tabpanel">
+          <div class="instrument-header">
+            <div class="instrument-title">
+              <span id="lock-led" class="led led-off" aria-hidden="true"></span>
+              <h2>Live Air-Mouse &amp; Trackpad</h2>
+            </div>
+            <div class="instrument-controls">
+              <button id="btn-pointer-lock" class="hw-btn hw-btn-emerald" type="button">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m3 3 7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/><path d="m13 13 6 6"/></svg>
+                <span id="pointer-lock-label">Capture Mouse</span>
+              </button>
+              <button id="btn-kb-remote" class="hw-btn" type="button" aria-pressed="false" title="Control TV with your physical keyboard">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/></svg>
+                <span>Keyboard Remote</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Precision Trackpad Surface -->
+          <div id="trackpad" class="trackpad-surface" tabindex="0" aria-label="Air-mouse precision trackpad">
+            <div class="trackpad-crosshair" aria-hidden="true"></div>
+            <div id="trackpad-cursor-dot" class="trackpad-dot" aria-hidden="true"></div>
+            <div class="trackpad-overlay">
+              <p id="trackpad-status" class="trackpad-headline">Drag to glide cursor, tap to click, or capture your mouse</p>
+              <p class="trackpad-hint">Left click: Select &nbsp;|&nbsp; Right click: Back &nbsp;|&nbsp; Middle click: Home &nbsp;|&nbsp; Scroll: Wheel / 2-finger &nbsp;|&nbsp; Esc: Release</p>
+            </div>
+          </div>
+
+          <!-- Trackpad Precision Bar -->
+          <div class="precision-bar">
+            <div class="sens-control">
+              <label for="sens-slider" class="well-label">Sensitivity</label>
+              <input id="sens-slider" class="hw-slider" type="range" min="0.5" max="3.5" step="0.1" value="1.6" />
+              <span id="sens-value" class="mono well-value">1.6x</span>
+            </div>
+            <div id="kb-legend" class="kb-legend hidden">
+              <span class="kbd">Arrows</span> D-pad
+              <span class="kbd">Enter</span> OK
+              <span class="kbd">Bksp</span> Back
+              <span class="kbd">Space</span> Play/Pause
+              <span class="kbd">+/−</span> Vol
+              <span class="kbd">M</span> Mute
+              <span class="kbd">O</span> OLED
+            </div>
+          </div>
+
+          <!-- Live Keyboard & Beam URL Split -->
+          <div class="io-stack">
+            <div class="recessed-well">
+              <label class="field-label" for="kb-input">Live TV keyboard</label>
+              <div class="field-row">
+                <input id="kb-input" class="hw-input" type="text" placeholder="Type directly into TV search or login fields…" autocomplete="off" />
+                <button id="btn-kb-send" class="hw-btn hw-btn-amber" type="button">Send</button>
+                <button id="btn-kb-del" class="hw-btn" type="button" title="Delete character">Del</button>
+                <button id="btn-kb-enter" class="hw-btn" type="button" title="Send Enter key">Enter</button>
+              </div>
+            </div>
+
+            <div class="recessed-well">
+              <label class="field-label" for="yt-input">Play YouTube natively in TV app (link, video ID, or search)</label>
+              <div class="field-row">
+                <input id="yt-input" class="hw-input" type="text" placeholder="https://youtu.be/dQw4w9WgXcQ or lofi girl" autocomplete="off" />
+                <button id="btn-play-yt" class="hw-btn hw-btn-amber" type="button">▶ Play YouTube</button>
+              </div>
+            </div>
+
+            <div class="recessed-well">
+              <label class="field-label" for="url-input">Beam URL to TV browser</label>
+              <div class="field-row">
+                <input id="url-input" class="hw-input mono" type="url" placeholder="https://example.com" autocomplete="off" />
+                <button id="btn-beam-url" class="hw-btn" type="button">Open on TV</button>
+              </div>
+            </div>
+
+            <div class="recessed-well">
+              <label class="field-label" for="lan-ip-input">Mirror laptop screen to TV (LAN WebRTC · 30–60fps)</label>
+              <div class="field-row">
+                <input id="lan-ip-input" class="hw-input mono" type="text" placeholder="Your PC Wi-Fi IP (e.g. 192.168.100.x)" autocomplete="off" />
+                <button id="btn-screen-mirror" class="hw-btn hw-btn-emerald" type="button">🖥️ Mirror Screen</button>
+                <button id="btn-screen-stop" class="hw-btn hidden" type="button">Stop</button>
+              </div>
+              <small id="mirror-hint" class="muted-note" style="font-size:0.73rem;">Tip: On Windows 11 you can also press Win+K → [LG] webOS TV NANO753PR for hardware Miracast.</small>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: Apps & HDMI Inputs -->
+        <section id="tab-apps" class="deck-panel" role="tabpanel">
+          <div class="apps-toolbar">
+            <input id="apps-search" class="hw-input" type="search" placeholder="Filter apps and HDMI inputs…" autocomplete="off" />
+            <button id="btn-refresh-apps" class="hw-btn" type="button">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+              Refresh
+            </button>
+          </div>
+
+          <div class="catalog-group">
+            <div class="catalog-head">
+              <h2>HDMI inputs</h2>
+              <span id="inputs-count" class="mono muted-count">0</span>
+            </div>
+            <div id="inputs-grid" class="tile-grid"></div>
+          </div>
+
+          <div class="catalog-group">
+            <div class="catalog-head">
+              <h2>Installed apps</h2>
+              <span id="apps-count" class="mono muted-count">0</span>
+            </div>
+            <div id="apps-grid" class="tile-grid"></div>
+          </div>
+        </section>
+
+        <!-- TAB 3: Macros, TV Toasts & Sleep Timer -->
+        <section id="tab-macros" class="deck-panel" role="tabpanel">
+
+          <!-- Quick Toast & Custom-Icon PNG -->
+          <div class="recessed-well">
+            <label class="field-label" for="toast-input">TV screen toast (optional custom PNG icon)</label>
+            <div class="field-row">
+              <input id="toast-input" class="hw-input" type="text" placeholder="Message to display briefly on the TV…" autocomplete="off" />
+              <select id="toast-icon-preset" class="hw-select" aria-label="Toast icon badge">
+                <option value="">No icon</option>
+                <option value="pizza">🍕 Badge</option>
+                <option value="bot">🤖 Badge</option>
+                <option value="film">🎬 Badge</option>
+                <option value="warn">⚠️ Badge</option>
+              </select>
+              <button id="btn-toast" class="hw-btn hw-btn-amber" type="button">Send toast</button>
+            </div>
+            <div class="preset-chips">
+              <button class="hw-chip" type="button" data-quick-toast="Dinner is ready 🍕">Dinner is ready 🍕</button>
+              <button class="hw-chip" type="button" data-quick-toast="Call me 📱">Call me 📱</button>
+              <button class="hw-chip" type="button" data-quick-toast="Pause it! ⏸️">Pause it! ⏸️</button>
+              <button class="hw-chip" type="button" data-quick-toast="Bedtime 🌙">Bedtime 🌙</button>
+            </div>
+          </div>
+
+          <!-- Interactive TV Alert Dialog (createAlert) -->
+          <div class="recessed-well">
+            <label class="field-label" for="alert-msg">Interactive TV dialog popup (modal with remote buttons)</label>
+            <div class="field-row">
+              <input id="alert-title" class="hw-input" style="max-width:150px;" type="text" value="OpenLG Deck" placeholder="Title" />
+              <input id="alert-msg" class="hw-input" type="text" placeholder="Pizza arrived — pause the show?" autocomplete="off" />
+              <button id="btn-send-alert" class="hw-btn" type="button">Pop Dialog</button>
+            </div>
+          </div>
+
+          <!-- Sleep Timer -->
+          <div class="recessed-well">
+            <div class="well-header">
+              <span class="well-label">Sleep timer</span>
+              <span id="sleep-status-text" class="mono well-value">Inactive</span>
+            </div>
+            <div class="sleep-row">
+              <div class="sleep-mode-switch" role="group" aria-label="Sleep timer action">
+                <button class="seg-btn active" type="button" data-sleep-mode="powerOff">Power Off</button>
+                <button class="seg-btn" type="button" data-sleep-mode="screenOff">OLED Off</button>
+              </div>
+              <div class="sleep-chips">
+                <button class="hw-chip mono" type="button" data-sleep-min="15">15m</button>
+                <button class="hw-chip mono" type="button" data-sleep-min="30">30m</button>
+                <button class="hw-chip mono" type="button" data-sleep-min="60">60m</button>
+                <button class="hw-chip" type="button" data-sleep-min="0">Cancel</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Saved Macros List -->
+          <div class="catalog-group">
+            <div class="catalog-head">
+              <h2>Macros</h2>
+              <span id="macros-count" class="mono muted-count">0</span>
+            </div>
+            <div id="macros-list" class="macros-list"></div>
+          </div>
+
+          <!-- Custom Macro Builder -->
+          <form id="macro-form" class="recessed-well macro-builder">
+            <div class="well-header">
+              <span class="well-label">Create custom macro</span>
+              <span class="muted-note">Saved locally to disk</span>
+            </div>
+            <div class="builder-grid">
+              <div class="builder-field builder-wide">
+                <label class="field-label" for="macro-name">Name</label>
+                <input id="macro-name" class="hw-input" type="text" placeholder="e.g. PS5 Late Session" required />
+              </div>
+              <div class="builder-field">
+                <label class="field-label" for="macro-input">HDMI input</label>
+                <select id="macro-input" class="hw-select">
+                  <option value="">Leave unchanged</option>
+                  <option value="HDMI_1">HDMI 1</option>
+                  <option value="HDMI_2">HDMI 2</option>
+                  <option value="HDMI_3">HDMI 3</option>
+                  <option value="HDMI_4">HDMI 4</option>
+                </select>
+              </div>
+              <div class="builder-field">
+                <label class="field-label" for="macro-volume">Volume (0–100)</label>
+                <input id="macro-volume" class="hw-input mono" type="number" min="0" max="100" placeholder="Optional" />
+              </div>
+              <div class="builder-field">
+                <label class="field-label" for="macro-sound">Sound output</label>
+                <select id="macro-sound" class="hw-select">
+                  <option value="">Leave unchanged</option>
+                  <option value="tv_speaker">TV Speaker</option>
+                  <option value="external_arc">HDMI ARC</option>
+                  <option value="external_optical">Optical</option>
+                  <option value="bt_soundbar">Bluetooth</option>
+                </select>
+              </div>
+              <div class="builder-field">
+                <label class="field-label" for="macro-toast">Toast message</label>
+                <input id="macro-toast" class="hw-input" type="text" placeholder="Optional TV banner" />
+              </div>
+            </div>
+            <div class="builder-footer">
+              <button class="hw-btn hw-btn-amber" type="submit">Save macro</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- TAB 4: Dedicated YouTube Live (Lounge TV-Code Link, Live Scrubber, Queue) -->
+        <section id="tab-youtube" class="deck-panel" role="tabpanel">
+          <div class="instrument-header">
+            <div class="instrument-title">
+              <span id="yt-lounge-led" class="led led-off" aria-hidden="true"></span>
+              <h2>YouTube Live (TV Link Code)</h2>
+            </div>
+            <div class="instrument-controls">
+              <button id="btn-yt-open-tv" class="hw-btn" type="button">📺 Open YouTube on TV</button>
+              <button id="btn-yt-reconnect" class="hw-btn" type="button">↻ Reconnect</button>
+              <button id="btn-yt-unlink" class="hw-btn hidden" type="button">Unlink</button>
+            </div>
+          </div>
+
+          <div id="yt-pair-card" class="recessed-well">
+            <label class="field-label" for="yt-code-input">12-digit code (TV YouTube → Settings → Link with TV code)</label>
+            <div class="field-row">
+              <input id="yt-code-input" class="hw-input mono" type="text" placeholder="123 456 789 012" autocomplete="off" />
+              <button id="btn-yt-pair" class="hw-btn hw-btn-amber" type="button">Link YouTube TV</button>
+            </div>
+            <small id="yt-lounge-status" class="muted-note" style="font-size:0.75rem;">Link once to unlock live video title, exact scrubber timestamp, seek, skip-ad, and Up Next queue.</small>
+            <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;">
+              <label class="hw-check" style="font-size:0.78rem;" title="Automatically mute your LG TV during YouTube ads and unmute when the video resumes">
+                <input id="yt-auto-mute" type="checkbox" checked />
+                <span>🔇 Auto-Mute Ads</span>
+              </label>
+              <label class="hw-check" style="font-size:0.78rem;" title="Automatically press YouTube's Skip Ad button once skippable">
+                <input id="yt-auto-skip" type="checkbox" checked />
+                <span>⚡ Auto-Skip Skippable Ads</span>
+              </label>
+            </div>
+          </div>
+
+          <div id="yt-now-card" class="yt-now-card">
+            <img id="yt-thumb" class="yt-thumb hidden" src="" alt="" />
+            <div class="yt-now-body">
+              <div class="epg-row-head">
+                <strong id="yt-now-title">Nothing playing yet</strong>
+                <span id="yt-state-badge" class="svc-pill">Not Linked</span>
+              </div>
+              <small id="yt-now-author" class="muted-note">Pair your TV YouTube code above to stream live playback telemetry.</small>
+              <div id="yt-meta-pills" class="services-pills" style="margin-top:4px;"></div>
+              <div class="field-row" style="margin-top:8px;">
+                <span id="yt-cur-time" class="mono muted-note" style="min-width:44px;">0:00</span>
+                <input id="yt-scrubber" class="hw-slider" type="range" min="0" max="100" value="0" />
+                <span id="yt-dur-time" class="mono muted-note" style="min-width:44px;text-align:right;">0:00</span>
+              </div>
+              <div class="preset-chips" style="margin-top:8px;">
+                <button class="hw-btn" type="button" data-yt-cmd="previous">⏮ Prev</button>
+                <button class="hw-btn" type="button" data-yt-seek-rel="-15">−15s</button>
+                <button class="hw-btn hw-btn-amber" type="button" data-yt-cmd="play">▶ Play</button>
+                <button class="hw-btn" type="button" data-yt-cmd="pause">⏸ Pause</button>
+                <button class="hw-btn" type="button" data-yt-seek-rel="15">+15s</button>
+                <button class="hw-btn" type="button" data-yt-cmd="next">⏭ Next</button>
+                <button class="hw-btn" type="button" data-yt-cmd="skipAd">⚡ Skip Ad</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="recessed-well">
+            <div class="well-header">
+              <span class="well-label">Up Next &amp; TV Queue</span>
+              <span id="yt-queue-count" class="mono muted-note">0 videos</span>
+            </div>
+            <div id="yt-upnext-banner" class="yt-upnext-banner hidden"></div>
+            <div id="yt-queue-list" class="yt-queue-list">
+              <div class="empty-state">No next video queued yet. Add videos below or from your phone to see the Up Next queue live.</div>
+            </div>
+          </div>
+
+          <div class="recessed-well">
+            <label class="field-label" for="yt-queue-input">Play now or add to TV Up Next queue (URL or video ID)</label>
+            <div class="field-row">
+              <input id="yt-queue-input" class="hw-input" type="text" placeholder="https://youtu.be/dQw4w9WgXcQ" autocomplete="off" />
+              <button id="btn-yt-play-now" class="hw-btn hw-btn-amber" type="button">▶ Play Now</button>
+              <button id="btn-yt-add-queue" class="hw-btn" type="button">+ Queue</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 5: Expert Telemetry, 3x MACs, Live EPG & 234-Channel Zapper -->
+        <section id="tab-expert" class="deck-panel" role="tabpanel">
+          <div class="instrument-header">
+            <div class="instrument-title">
+              <span class="led led-amber" aria-hidden="true"></span>
+              <h2>Expert Telemetry &amp; Channel Zapper</h2>
+            </div>
+            <div class="instrument-controls">
+              <button id="btn-refresh-expert" class="hw-btn" type="button">↻ Refresh dump</button>
+              <button id="btn-copy-expert" class="hw-btn" type="button">Copy JSON</button>
+            </div>
+          </div>
+
+          <div id="expert-cards" class="expert-grid">
+            <div class="expert-card"><span class="telemetry-key">Model &amp; Serial</span><strong id="exp-model" class="mono">—</strong></div>
+            <div class="expert-card"><span class="telemetry-key">Wi-Fi MAC</span><strong id="exp-wifi-mac" class="mono">—</strong></div>
+            <div class="expert-card"><span class="telemetry-key">Wired MAC</span><strong id="exp-wired-mac" class="mono">—</strong></div>
+            <div class="expert-card"><span class="telemetry-key">P2P / Direct MAC</span><strong id="exp-p2p-mac" class="mono">—</strong></div>
+            <div class="expert-card"><span class="telemetry-key">Power &amp; Sound</span><strong id="exp-power" class="mono">—</strong></div>
+            <div class="expert-card"><span class="telemetry-key">Current Channel &amp; EPG</span><strong id="exp-channel">—</strong></div>
+          </div>
+
+          <div class="sub-header">
+            <span>Tuned TV Channels <span id="channels-count" class="mono muted-note">0</span></span>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <label class="hw-check" style="font-size:0.74rem;" title="Hide SD duplicate when an HD version exists">
+                <input id="channels-hd-dedupe" type="checkbox" checked />
+                <span>HD dedupe</span>
+              </label>
+              <label class="hw-check" style="font-size:0.74rem;" title="Hide 18+ / adult channels">
+                <input id="channels-hide-adult" type="checkbox" checked />
+                <span>Hide 18+</span>
+              </label>
+              <label class="hw-check" style="font-size:0.74rem;" title="Hide radio stations">
+                <input id="channels-hide-radio" type="checkbox" />
+                <span>Hide Radio</span>
+              </label>
+              <input id="channel-search" class="hw-input channel-search" type="search" placeholder="Search channels (name or #)…" />
+            </div>
+          </div>
+          <div id="channel-cat-pills" class="preset-chips" style="margin-bottom:4px;">
+            <button class="hw-chip is-selected" type="button" data-ch-cat="all">All</button>
+            <button class="hw-chip" type="button" data-ch-cat="sports">⚽ Sports</button>
+            <button class="hw-chip" type="button" data-ch-cat="movies">🎬 Movies</button>
+            <button class="hw-chip" type="button" data-ch-cat="news">📰 News</button>
+            <button class="hw-chip" type="button" data-ch-cat="docs">🌍 Docs</button>
+            <button class="hw-chip" type="button" data-ch-cat="kids">🧸 Kids</button>
+            <button class="hw-chip" type="button" data-ch-cat="music">🎵 Music</button>
+          </div>
+          <div id="channels-grid" class="channels-grid">
+            <div class="empty-state">Click Refresh dump to load all tuned channels &amp; EPG.</div>
+          </div>
+
+          <div class="sub-header">
+            <span>Live EPG &amp; DVB RF Signal <span id="epg-count" class="mono muted-note">0</span></span>
+            <label class="hw-check" style="font-size:0.74rem;">
+              <input id="epg-show-past" type="checkbox" />
+              <span>Show past</span>
+            </label>
+          </div>
+          <div id="dvb-rf-strip" class="services-pills"></div>
+          <div id="epg-list" class="epg-list">
+            <div class="empty-state">Refresh dump on a Live TV channel to load the full EPG guide.</div>
+          </div>
+          <div id="epg-info-card" class="epg-info-card hidden"></div>
+
+          <div class="sub-header">
+            <span>Picture &amp; Sound Settings</span>
+            <button id="btn-repair-settings" class="hw-btn hidden" type="button">🔓 Re-pair to Unlock Settings</button>
+          </div>
+          <div id="settings-panel" class="recessed-well">
+            <div id="settings-status" class="muted-note" style="font-size:0.78rem;">Refresh dump to read TV picture &amp; sound modes.</div>
+            <div id="settings-controls" class="hidden" style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+              <div class="field-label" style="margin:0;">Energy Saving</div>
+              <div class="preset-chips">
+                <button class="hw-chip" type="button" data-energy-mode="auto">Auto</button>
+                <button class="hw-chip" type="button" data-energy-mode="off">Off</button>
+                <button class="hw-chip" type="button" data-energy-mode="min">Min</button>
+                <button class="hw-chip" type="button" data-energy-mode="med">Med</button>
+                <button class="hw-chip" type="button" data-energy-mode="max">Max</button>
+              </div>
+              <div class="field-label" style="margin:0;">Sound Mode</div>
+              <div class="preset-chips">
+                <button class="hw-chip" type="button" data-sound-mode="standard">Standard</button>
+                <button class="hw-chip" type="button" data-sound-mode="cinema">Cinema</button>
+                <button class="hw-chip" type="button" data-sound-mode="sports">Sports</button>
+                <button class="hw-chip" type="button" data-sound-mode="game">Game</button>
+                <button class="hw-chip" type="button" data-sound-mode="music">Music</button>
+                <button class="hw-chip" type="button" data-sound-mode="news">News</button>
+              </div>
+              <div class="field-row">
+                <span class="field-label" style="margin:0;min-width:74px;">Backlight</span>
+                <input id="pic-backlight" class="hw-slider" type="range" min="0" max="100" value="80" data-pic-slider="backlight" />
+                <span id="pic-backlight-val" class="mono muted-note">80</span>
+              </div>
+              <div class="field-row">
+                <span class="field-label" style="margin:0;min-width:74px;">Brightness</span>
+                <input id="pic-brightness" class="hw-slider" type="range" min="0" max="100" value="50" data-pic-slider="brightness" />
+                <span id="pic-brightness-val" class="mono muted-note">50</span>
+              </div>
+              <div class="field-row">
+                <span class="field-label" style="margin:0;min-width:74px;">Contrast</span>
+                <input id="pic-contrast" class="hw-slider" type="range" min="0" max="100" value="100" data-pic-slider="contrast" />
+                <span id="pic-contrast-val" class="mono muted-note">100</span>
+              </div>
+              <div class="field-row">
+                <span class="field-label" style="margin:0;min-width:74px;">Color</span>
+                <input id="pic-color" class="hw-slider" type="range" min="0" max="100" value="60" data-pic-slider="color" />
+                <span id="pic-color-val" class="mono muted-note">60</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="sub-header">
+            <span>Hidden &amp; System webOS Apps <span id="sysapps-count" class="mono muted-note">0</span></span>
+            <input id="sysapps-search" class="hw-input channel-search" type="search" placeholder="Filter all system apps…" />
+          </div>
+          <div id="sysapps-grid" class="channels-grid">
+            <div class="empty-state">Refresh dump to inspect all internal webOS apps (listApps).</div>
+          </div>
+
+          <div class="sub-header">
+            <span>Exposed webOS SSAP Services</span>
+            <span id="services-count" class="mono muted-note">0</span>
+          </div>
+          <div id="services-pills" class="services-pills"></div>
+
+          <div class="sub-header">
+            <span>Live TV Event Stream (Real-Time Push)</span>
+            <span id="event-feed-count" class="mono muted-note">0</span>
+          </div>
+          <div id="event-feed" class="event-feed mono">
+            <div class="empty-state">Listening for live remote / TV changes…</div>
+          </div>
+
+          <details class="raw-dump-box">
+            <summary>Inspect raw JSON telemetry dump</summary>
+            <pre id="expert-raw-json" class="raw-json mono">Connect a TV and refresh to inspect raw SSAP payloads…</pre>
+          </details>
+        </section>
+      </main>
+    </div>
+
+    <!-- Hardware Command Readout Footer -->
+    <footer class="console-footer" aria-live="polite">
+      <span class="led led-subtle" aria-hidden="true"></span>
+      <span id="feedback" class="feedback-line">Ready — local SSAP bridge standing by.</span>
+    </footer>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 360" width="900" height="360" role="img" aria-label="OpenLG Deck system architecture showing Android app, Browser PWA, Node bridge, and LG webOS TV">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#94A3B8"/>
+    </marker>
+  </defs>
+
+  <rect width="900" height="360" rx="16" fill="#0B1120" stroke="#1E293B" stroke-width="1.5"/>
+  <text x="32" y="38" font-family="system-ui, sans-serif" font-size="18" font-weight="700" fill="#F8FAFC">OpenLG Deck — Clean-Room Architecture</text>
+  <text x="32" y="58" font-family="system-ui, sans-serif" font-size="12" fill="#94A3B8">Direct LAN control from Android (Option A) and any Browser via local Node bridge (Option B). Zero cloud, zero ads.</text>
+
+  <!-- Option A: Android -->
+  <g transform="translate(32, 84)">
+    <rect width="260" height="114" rx="12" fill="#1E1B4B" stroke="#818CF8" stroke-width="1.8"/>
+    <text x="16" y="28" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#E0E7FF">Option A · Android App (Kotlin)</text>
+    <text x="16" y="50" font-family="ui-monospace, monospace" font-size="11" fill="#A5B4FC">• Jetpack Compose + Material 3</text>
+    <text x="16" y="68" font-family="ui-monospace, monospace" font-size="11" fill="#A5B4FC">• Direct OkHttp SSAP WebSocket</text>
+    <text x="16" y="86" font-family="ui-monospace, monospace" font-size="11" fill="#A5B4FC">• SSDP Multicast + WoL + Haptics</text>
+    <text x="16" y="104" font-family="ui-monospace, monospace" font-size="11" fill="#A5B4FC">• DataStore client-key + Macros</text>
+  </g>
+
+  <!-- Option B: Browser PWA -->
+  <g transform="translate(32, 220)">
+    <rect width="260" height="108" rx="12" fill="#082F49" stroke="#38BDF8" stroke-width="1.8"/>
+    <text x="16" y="28" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#E0F2FE">Option B · Browser Deck (PWA)</text>
+    <text x="16" y="50" font-family="ui-monospace, monospace" font-size="11" fill="#7DD3FC">• Works on Phone / Laptop / Tablet</text>
+    <text x="16" y="68" font-family="ui-monospace, monospace" font-size="11" fill="#7DD3FC">• Trackpad + Keyboard + Apps/HDMI</text>
+    <text x="16" y="86" font-family="ui-monospace, monospace" font-size="11" fill="#7DD3FC">• One-Tap Macros + TV Toasts</text>
+    <text x="16" y="102" font-family="ui-monospace, monospace" font-size="11" fill="#7DD3FC">• Zero install — open LAN URL</text>
+  </g>
+
+  <!-- Node Bridge -->
+  <g transform="translate(342, 220)">
+    <rect width="236" height="108" rx="12" fill="#172554" stroke="#60A5FA" stroke-width="1.8"/>
+    <text x="16" y="28" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#DBEAFE">Node 22 LAN Bridge</text>
+    <text x="16" y="50" font-family="ui-monospace, monospace" font-size="11" fill="#93C5FD">• HTTP API + Live Events</text>
+    <text x="16" y="68" font-family="ui-monospace, monospace" font-size="11" fill="#93C5FD">• Native UDP SSDP + WoL</text>
+    <text x="16" y="86" font-family="ui-monospace, monospace" font-size="11" fill="#93C5FD">• SSAP + Pointer Socket</text>
+    <text x="16" y="102" font-family="ui-monospace, monospace" font-size="11" fill="#93C5FD">• Built-in Mock TV Simulator</text>
+  </g>
+
+  <!-- LG webOS TV -->
+  <g transform="translate(632, 114)">
+    <rect width="236" height="190" rx="14" fill="#2E1065" stroke="#FF2E63" stroke-width="2"/>
+    <text x="16" y="30" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#FCE7F3">LG webOS Smart TV</text>
+    <text x="16" y="52" font-family="ui-monospace, monospace" font-size="11" fill="#F9A8D4">UDP 1900 · SSDP Discovery</text>
+    <text x="16" y="72" font-family="ui-monospace, monospace" font-size="11" fill="#F9A8D4">UDP 9    · Wake-on-LAN</text>
+    <text x="16" y="92" font-family="ui-monospace, monospace" font-size="11" fill="#F9A8D4">WS 3000  · SSAP JSON-RPC</text>
+    <text x="16" y="112" font-family="ui-monospace, monospace" font-size="11" fill="#F9A8D4">WSS 3001 · TLS SSAP</text>
+    <text x="16" y="132" font-family="ui-monospace, monospace" font-size="11" fill="#F9A8D4">WS Dyn   · Pointer Socket</text>
+    <rect x="16" y="148" width="204" height="28" rx="6" fill="#0F172A" stroke="#FF2E63" stroke-width="1"/>
+    <text x="118" y="166" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" fill="#FDA4AF">Local Wi-Fi Only · No Cloud</text>
+  </g>
+
+  <!-- Arrows -->
+  <line x1="292" y1="141" x2="624" y2="174" stroke="#818CF8" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="458" y="144" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" fill="#C7D2FE">SSDP / WoL / SSAP WS / Pointer</text>
+
+  <line x1="292" y1="274" x2="334" y2="274" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="313" y="264" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.5" fill="#7DD3FC">REST</text>
+
+  <line x1="578" y1="268" x2="624" y2="236" stroke="#60A5FA" stroke-width="2" marker-end="url(#arrow)"/>
+</svg>
