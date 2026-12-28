@@ -195,6 +195,85 @@ object TvProfileCodec {
         return map.values.sortedByDescending { it.updatedAtMs } to next
     }
 
+    /**
+     * Imports profiles from either:
+     * 1. Android OpenLG Deck backup JSON (`[{ id, ip, mac, ... }]` or `{ profiles: [...] }`)
+     * 2. Node web-bridge `paired-tvs.json` (`{ "AA:BB:...": { host, mac, clientKey, youtube: {...} } }`)
+     * Safely merges into `existingList` by MAC so existing TVs are never lost.
+     */
+    fun importFromJson(
+        existingList: List<SavedTvProfile>,
+        rawJson: String,
+        nowMs: Long = System.currentTimeMillis()
+    ): Pair<List<SavedTvProfile>, Int> {
+        val trimmed = rawJson.trim()
+        require(trimmed.isNotEmpty()) { "Backup file is empty" }
+        val incoming = mutableListOf<SavedTvProfile>()
+
+        if (trimmed.startsWith("[")) {
+            incoming.addAll(parse(trimmed))
+        } else {
+            val obj = JSONObject(trimmed)
+            val arr = obj.optJSONArray("profiles")
+            if (arr != null) {
+                incoming.addAll(parse(arr.toString()))
+            } else {
+                // web-bridge `paired-tvs.json` object keyed by MAC or IP
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val rec = obj.optJSONObject(k) ?: continue
+                    val yt = rec.optJSONObject("youtube")
+                    val mac = normalizeMac(rec.optString("mac"))
+                        .ifBlank { normalizeMac(rec.optString("wifiMac")) }
+                        .ifBlank { normalizeMac(rec.optString("wiredMac")) }
+                        .ifBlank { normalizeMac(k) }
+                    val ip = rec.optString("host").ifBlank { rec.optString("ip") }.trim()
+                    val id = mac.ifBlank { if (ip.isNotBlank()) "ip:$ip" else k }
+                    incoming.add(
+                        SavedTvProfile(
+                            id = id,
+                            ip = ip,
+                            mac = mac,
+                            nickname = rec.optString("nickname"),
+                            model = rec.optString("model"),
+                            clientKey = rec.optString("clientKey"),
+                            useTls = rec.optBoolean("useTls", true),
+                            ytScreenId = yt?.optString("screenId").orEmpty().ifBlank { rec.optString("ytScreenId") },
+                            ytLoungeToken = yt?.optString("loungeToken").orEmpty().ifBlank { rec.optString("ytLoungeToken") },
+                            ytScreenName = yt?.optString("screenName").orEmpty().ifBlank { rec.optString("ytScreenName") },
+                            updatedAtMs = nowMs
+                        )
+                    )
+                }
+            }
+        }
+
+        require(incoming.isNotEmpty()) { "No valid TV profiles found in backup JSON" }
+        var current = existingList
+        var imported = 0
+        for (p in incoming) {
+            if (p.ip.isBlank() && p.mac.isBlank()) continue
+            val (next, _) = upsertProfile(
+                existingList = current,
+                ip = p.ip,
+                mac = p.mac,
+                explicitId = p.id,
+                nickname = p.nickname,
+                model = p.model,
+                clientKey = p.clientKey,
+                useTls = p.useTls,
+                ytScreenId = p.ytScreenId,
+                ytLoungeToken = p.ytLoungeToken,
+                ytScreenName = p.ytScreenName,
+                nowMs = p.updatedAtMs.takeIf { it > 0L } ?: nowMs
+            )
+            current = next
+            imported++
+        }
+        return current to imported
+    }
+
     fun findProfile(
         profiles: List<SavedTvProfile>,
         profileId: String = "",
@@ -311,6 +390,25 @@ class TvStore(private val context: Context) {
             prefs.remove(Keys.LEGACY_YT_SCREEN_NAME)
         }
         return updated to saved
+    }
+
+    suspend fun exportBackupJson(): String {
+        val profiles = config.first().profiles
+        return JSONObject()
+            .put("app", "open-lg-deck")
+            .put("version", 1)
+            .put("profiles", JSONArray(TvProfileCodec.serialize(profiles)))
+            .toString(2)
+    }
+
+    suspend fun importBackupJson(rawJson: String): Pair<List<SavedTvProfile>, Int> {
+        val current = config.first().profiles
+        val (merged, count) = TvProfileCodec.importFromJson(current, rawJson)
+        context.tvDataStore.edit { prefs ->
+            prefs[Keys.PROFILES_JSON] = TvProfileCodec.serialize(merged)
+            merged.firstOrNull()?.let { prefs[Keys.LAST_PROFILE_ID] = it.id }
+        }
+        return merged to count
     }
 
     suspend fun saveVolumeRockerHijack(enabled: Boolean) {

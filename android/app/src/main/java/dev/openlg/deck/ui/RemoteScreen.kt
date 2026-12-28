@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dialpad
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
@@ -74,6 +76,7 @@ import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.WifiFind
 import androidx.compose.material3.Checkbox
@@ -107,6 +110,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -116,6 +120,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -123,7 +128,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.openlg.deck.protocol.MacroEngine
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.abs
 
@@ -171,6 +179,7 @@ fun RemoteApp(vm: RemoteViewModel) {
     MaterialTheme(colorScheme = OpenLgColorScheme) {
         Scaffold(
             containerColor = SurfaceDeep,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             snackbarHost = {
                 SnackbarHost(snackbarHostState) { data ->
                     Snackbar(
@@ -186,7 +195,6 @@ fun RemoteApp(vm: RemoteViewModel) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(SurfaceDeep)
-                        .navigationBarsPadding()
                 ) {
                     HorizontalDivider(thickness = 1.dp, color = Hairline.copy(alpha = 0.6f))
                     Row(
@@ -1252,6 +1260,54 @@ private fun ConnectionBottomSheet(
                         onClick = { click { vm.submitPin(pin) } }
                     )
                 }
+            }
+
+            // Backup & Restore TV Profiles (JSON via Android SAF — zero extra permissions!)
+            HorizontalDivider(color = Hairline.copy(alpha = 0.7f))
+            val ctx = LocalContext.current
+            val scope = rememberCoroutineScope()
+            val exportLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.CreateDocument("application/json")
+            ) { uri ->
+                if (uri != null) {
+                    scope.launch {
+                        runCatching {
+                            val json = vm.buildBackupJson()
+                            withContext(Dispatchers.IO) {
+                                ctx.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                            }
+                        }
+                    }
+                }
+            }
+            val importLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) {
+                    scope.launch {
+                        val json = withContext(Dispatchers.IO) {
+                            runCatching {
+                                ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                            }.getOrNull()
+                        }
+                        if (!json.isNullOrBlank()) vm.importBackupJson(json)
+                    }
+                }
+            }
+            SectionTitle("Backup & restore TVs")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillActionKey(
+                    label = "Export JSON",
+                    icon = Icons.Rounded.Upload,
+                    modifier = Modifier.weight(1f),
+                    onClick = { click { exportLauncher.launch("openlg-deck-backup.json") } }
+                )
+                PillActionKey(
+                    label = "Import JSON",
+                    icon = Icons.Rounded.Download,
+                    modifier = Modifier.weight(1f),
+                    onClick = { click { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) } }
+                )
             }
         }
     }

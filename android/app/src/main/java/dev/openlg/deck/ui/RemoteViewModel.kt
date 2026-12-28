@@ -554,6 +554,26 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    suspend fun buildBackupJson(): String = store.exportBackupJson()
+
+    fun importBackupJson(rawJson: String) = viewModelScope.launch {
+        runCatching { store.importBackupJson(rawJson) }
+            .onSuccess { (merged, count) ->
+                val latest = merged.firstOrNull()
+                _ui.update {
+                    it.copy(
+                        savedProfiles = merged,
+                        tvIp = if (it.tvIp.isBlank()) latest?.ip.orEmpty() else it.tvIp,
+                        tvMac = if (it.tvMac.isBlank()) latest?.mac.orEmpty() else it.tvMac,
+                        status = "Restored $count TV profile(s) from backup"
+                    )
+                }
+            }
+            .onFailure { err ->
+                _ui.update { it.copy(status = "Backup import failed: ${err.message}") }
+            }
+    }
+
     fun refreshTvInfo() = runSafe("Telemetry synced") {
         val (vol, muted) = runCatching { client.getVolume() }.getOrDefault(_ui.value.volume to _ui.value.muted)
         val soundOut = runCatching { client.getSoundOutput() }.getOrDefault(_ui.value.soundOutput)
