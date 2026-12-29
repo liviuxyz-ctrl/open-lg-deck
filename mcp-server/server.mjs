@@ -77,6 +77,7 @@ async function ensureClient(override = {}) {
     useTls: target.useTls,
     clientKey: target.clientKey,
   });
+  client.on('error', () => { /* TV may enter standby between MCP calls */ });
   await client.connect();
   activeClient = client;
   activeTv = target;
