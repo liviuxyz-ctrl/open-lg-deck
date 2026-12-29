@@ -227,6 +227,12 @@ export function createBridgeServer({ host = '0.0.0.0', port = 4173, demo = false
   }
 
   function attachLiveSubscriptions(client) {
+    client.on('error', (err) => {
+      console.log(`ℹ️ LG TV socket error (${err?.code || err?.message || 'disconnected'}) — bridge staying online.`);
+    });
+    client.on('disconnected', () => {
+      broadcastEvent('power', { state: 'Disconnected' });
+    });
     client.subscribe('ssap://audio/getVolume', {}, (payload) => {
       const volume = payload?.volume ?? payload?.volumeStatus?.volume ?? null;
       const muted = Boolean(payload?.muted ?? payload?.mute ?? payload?.volumeStatus?.muteStatus ?? false);

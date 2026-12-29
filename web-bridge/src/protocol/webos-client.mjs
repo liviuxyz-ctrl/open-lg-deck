@@ -135,7 +135,13 @@ export class WebOsClient extends EventEmitter {
       this.pending.clear();
       this.emit('disconnected');
     });
-    this.ws.on('error', (err) => this.emit('error', err));
+    this.ws.on('error', (err) => {
+      // Avoid Node EventEmitter throwing an unhandled 'error' crash when the TV powers off (ECONNRESET)
+      this.emit('socket-error', err);
+      if (this.listenerCount('error') > 0) {
+        this.emit('error', err);
+      }
+    });
 
     // Kick off SSAP registration handshake 🤝
     const regMsg = buildRegisterPayload({
