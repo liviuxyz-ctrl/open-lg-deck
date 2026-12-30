@@ -42,6 +42,7 @@ data class SavedTvProfile(
     val id: String,
     val ip: String = "",
     val mac: String = "",
+    val brand: String = "lg", // "lg" or "samsung"
     val nickname: String = "",
     val model: String = "",
     val clientKey: String = "",
@@ -52,6 +53,7 @@ data class SavedTvProfile(
     val updatedAtMs: Long = 0L
 ) {
     val hasYouTube: Boolean get() = ytScreenId.isNotBlank()
+    val isSamsung: Boolean get() = brand.equals("samsung", ignoreCase = true)
     val displayLabel: String
         get() = nickname.ifBlank { model.ifBlank { ip.ifBlank { id } } }
 }
@@ -88,6 +90,7 @@ object TvProfileCodec {
                     id = canonicalId,
                     ip = ip,
                     mac = mac,
+                    brand = o.optString("brand").ifBlank { "lg" }.lowercase(),
                     nickname = o.optString("nickname"),
                     model = o.optString("model"),
                     clientKey = o.optString("clientKey"),
@@ -109,6 +112,7 @@ object TvProfileCodec {
                     .put("id", p.id)
                     .put("ip", p.ip)
                     .put("mac", p.mac)
+                    .put("brand", p.brand.ifBlank { "lg" })
                     .put("nickname", p.nickname)
                     .put("model", p.model)
                     .put("clientKey", p.clientKey)
@@ -131,6 +135,7 @@ object TvProfileCodec {
         existingList: List<SavedTvProfile>,
         ip: String = "",
         mac: String = "",
+        brand: String? = null,
         explicitId: String = "",
         nickname: String? = null,
         model: String? = null,
@@ -181,6 +186,7 @@ object TvProfileCodec {
             id = finalId,
             ip = finalIp,
             mac = finalMac,
+            brand = brand?.takeIf { it.isNotBlank() }?.lowercase() ?: existing?.brand?.ifBlank { "lg" } ?: "lg",
             nickname = nickname?.takeIf { it.isNotBlank() } ?: existing?.nickname.orEmpty(),
             model = model?.takeIf { it.isNotBlank() } ?: existing?.model.orEmpty(),
             clientKey = clientKey?.takeIf { it.isNotBlank() } ?: existing?.clientKey.orEmpty(),
@@ -235,6 +241,7 @@ object TvProfileCodec {
                             id = id,
                             ip = ip,
                             mac = mac,
+                            brand = rec.optString("brand").ifBlank { "lg" }.lowercase(),
                             nickname = rec.optString("nickname"),
                             model = rec.optString("model"),
                             clientKey = rec.optString("clientKey"),
@@ -258,6 +265,7 @@ object TvProfileCodec {
                 existingList = current,
                 ip = p.ip,
                 mac = p.mac,
+                brand = p.brand,
                 explicitId = p.id,
                 nickname = p.nickname,
                 model = p.model,
@@ -356,6 +364,7 @@ class TvStore(private val context: Context) {
     suspend fun upsertProfile(
         ip: String = "",
         mac: String = "",
+        brand: String? = null,
         explicitId: String = "",
         nickname: String? = null,
         model: String? = null,
@@ -371,6 +380,7 @@ class TvStore(private val context: Context) {
             existingList = current,
             ip = ip,
             mac = mac,
+            brand = brand,
             explicitId = explicitId,
             nickname = nickname,
             model = model,

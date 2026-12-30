@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -124,6 +125,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1128,7 +1130,36 @@ private fun ConnectionBottomSheet(
                 }
             }
 
-            // Saved Multi-Home TVs (MAC-keyed)
+            // Brand Selector: LG webOS | Samsung Tizen
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = SurfaceDeep
+            ) {
+                Row(Modifier.padding(3.dp)) {
+                    listOf("lg" to "LG webOS", "samsung" to "Samsung Tizen").forEach { (brandId, label) ->
+                        val sel = state.tvBrand.equals(brandId, ignoreCase = true)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (sel) SurfaceKey else SurfaceDeep)
+                                .clickable { click { vm.updateBrand(brandId) } }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 13.sp,
+                                fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (sel) AccentAmber else TextSecondary
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Saved Multi-Home TVs (MAC-keyed, with LG / SAMSUNG badge)
             if (state.savedProfiles.isNotEmpty()) {
                 SectionTitle("Saved TVs")
                 Row(
@@ -1144,7 +1175,11 @@ private fun ConnectionBottomSheet(
                                 onDismiss()
                             },
                             leadingIcon = {
-                                Icon(Icons.Rounded.Tv, contentDescription = null, modifier = Modifier.size(16.dp))
+                                SoftBadge(
+                                    text = if (prof.isSamsung) "SAMSUNG" else "LG",
+                                    color = if (prof.isSamsung) AccentAmber else TextSecondary,
+                                    bgColor = if (prof.isSamsung) AccentAmberSoft else SurfaceDeep
+                                )
                             },
                             label = {
                                 Text(
@@ -1169,7 +1204,7 @@ private fun ConnectionBottomSheet(
                 }
             }
 
-            // Discovered TVs from SSDP
+            // Discovered TVs from SSDP (with LG / SAMSUNG badge & clean MAC/nickname reset!)
             if (state.discovered.isNotEmpty()) {
                 SectionTitle("Found on this Wi-Fi")
                 Row(
@@ -1177,15 +1212,35 @@ private fun ConnectionBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     state.discovered.forEach { tv ->
-                        PillActionKey(
-                            label = "${tv.name} (${tv.ip})",
-                            icon = Icons.Rounded.Tv,
-                            accent = true,
+                        val isSamsung = tv.brand.equals("samsung", ignoreCase = true)
+                        Surface(
                             onClick = {
-                                click { vm.connect(tv.ip) }
+                                click { vm.connectDiscovered(tv) }
                                 onDismiss()
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = AccentAmberSoft,
+                            border = BorderStroke(1.dp, AccentAmber.copy(alpha = 0.45f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                SoftBadge(
+                                    text = if (isSamsung) "SAMSUNG" else "LG",
+                                    color = if (isSamsung) AccentAmber else TextPrimary,
+                                    bgColor = SurfaceDeep.copy(alpha = 0.75f)
+                                )
+                                Text(
+                                    text = "${tv.name} (${tv.ip})",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = AccentAmber,
+                                    maxLines = 1
+                                )
                             }
-                        )
+                        }
                     }
                 }
             }
@@ -1194,7 +1249,7 @@ private fun ConnectionBottomSheet(
                 OutlinedTextField(
                     value = state.tvIp,
                     onValueChange = vm::updateIp,
-                    label = { Text("LG TV IP address") },
+                    label = { Text(if (state.tvBrand == "samsung") "Samsung TV IP address" else "LG TV IP address") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     colors = deckTextFieldColors(),
@@ -1236,10 +1291,16 @@ private fun ConnectionBottomSheet(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = state.useTls, onCheckedChange = vm::toggleTls)
-                Text("WSS :3001 (2021+)", fontSize = 12.sp, color = TextPrimary)
-                Spacer(Modifier.width(12.dp))
-                Checkbox(checked = state.usePinPairing, onCheckedChange = vm::togglePinPairing)
-                Text("8-digit PIN", fontSize = 12.sp, color = TextPrimary)
+                Text(
+                    text = if (state.tvBrand == "samsung") "WSS :8002 (2018+ Token)" else "WSS :3001 (2021+)",
+                    fontSize = 12.sp,
+                    color = TextPrimary
+                )
+                if (state.tvBrand != "samsung") {
+                    Spacer(Modifier.width(12.dp))
+                    Checkbox(checked = state.usePinPairing, onCheckedChange = vm::togglePinPairing)
+                    Text("8-digit PIN", fontSize = 12.sp, color = TextPrimary)
+                }
             }
 
             if (state.awaitingPin) {
@@ -1250,6 +1311,7 @@ private fun ConnectionBottomSheet(
                         onValueChange = { pin = it },
                         label = { Text("8-digit PIN shown on TV") },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         shape = RoundedCornerShape(12.dp),
                         colors = deckTextFieldColors(),
                         modifier = Modifier.weight(1f)

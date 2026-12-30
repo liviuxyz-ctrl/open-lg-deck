@@ -15,6 +15,8 @@ import dev.openlg.deck.protocol.DiscoveredTv
 import dev.openlg.deck.protocol.EpgMovieInfo
 import dev.openlg.deck.protocol.HidConnectionState
 import dev.openlg.deck.protocol.MacroEngine
+import dev.openlg.deck.protocol.SAMSUNG_POPULAR_APPS
+import dev.openlg.deck.protocol.SamsungTvClient
 import dev.openlg.deck.protocol.SsdpDiscovery
 import dev.openlg.deck.protocol.TvApp
 import dev.openlg.deck.protocol.TvChannel
@@ -67,6 +69,7 @@ data class LiveEventEntry(
 data class RemoteUiState(
     val tvIp: String = "",
     val tvMac: String = "",
+    val tvBrand: String = "lg", // "lg" or "samsung"
     val tvNickname: String = "",
     val activeProfileId: String = "",
     val savedProfiles: List<SavedTvProfile> = emptyList(),
@@ -123,6 +126,7 @@ data class RemoteUiState(
 class RemoteViewModel(application: Application) : AndroidViewModel(application) {
     private val store = TvStore(application)
     private val client = WebOsClient()
+    private val samsungClient = SamsungTvClient()
     private val btHid = BluetoothHidRemote(application)
     private val ytClient = YouTubeLoungeClient(viewModelScope)
     private val adGuard = YouTubeAdGuard(viewModelScope)
@@ -156,6 +160,19 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
             pushEvent("TV", "Disconnected")
         }
 
+        samsungClient.onDisconnected = {
+            if (_ui.value.tvBrand.equals("samsung", ignoreCase = true)) {
+                _ui.update { s ->
+                    s.copy(
+                        connected = false,
+                        awaitingPin = false,
+                        status = "Disconnected from Samsung TV"
+                    )
+                }
+                pushEvent("TV", "Samsung disconnected")
+            }
+        }
+
         ytClient.onTokenRefreshed = { freshToken ->
             viewModelScope.launch {
                 val st = _ui.value
@@ -165,6 +182,7 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
                             explicitId = st.activeProfileId,
                             ip = st.tvIp,
                             mac = st.tvMac,
+                            brand = st.tvBrand,
                             ytScreenId = ytClient.screenId,
                             ytLoungeToken = freshToken,
                             ytScreenName = ytClient.screenName
@@ -187,6 +205,9 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
                         if (client.isConnected) {
                             client.setMute(mute)
                             _ui.update { it.copy(muted = mute) }
+                        } else if (samsungClient.isConnected && _ui.value.muted != mute) {
+                            samsungClient.toggleMute()
+                            _ui.update { it.copy(muted = mute) }
                         }
                     },
                     skipAd = { ytClient.skipAd() },
@@ -208,6 +229,7 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
                     savedProfiles = saved.profiles,
                     tvIp = latest?.ip.orEmpty(),
                     tvMac = latest?.mac.orEmpty(),
+                    tvBrand = latest?.brand?.ifBlank { "lg" } ?: "lg",
                     tvNickname = latest?.nickname.orEmpty(),
                     useTls = latest?.useTls ?: true,
                     volumeRockerHijack = saved.volumeRockerHijack,
@@ -216,7 +238,7 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
 
-            // 🏠 Multi-Home Startup Auto-Reconnect (SSDP-first + MAC anti-collision + strictly per-TV YouTube!)
+            // Multi-Home Startup Auto-Reconnect (SSDP-first + MAC anti-collision + strictly per-TV YouTube!)
             if (saved.autoReconnect && saved.profiles.isNotEmpty()) {
                 launch { autoReconnectHomeTv(saved.profiles) }
             }
@@ -252,9 +274,10 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         for (prof in ordered) {
-            _ui.update { it.copy(status = "Checking ${prof.displayLabel} (${prof.ip})…") }
+            _ui.update { it.copy(status = "Checking ${prof.displayLabel} (${prof.ip})...") }
             val ok = connectInternal(
                 ip = prof.ip,
+                brand = prof.brand,
                 useTls = prof.useTls,
                 savedKey = prof.clientKey,
                 pairingType = "PROMPT",
@@ -270,7 +293,7 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         _ui.update {
             it.copy(
                 status = if (discovered.isNotEmpty()) {
-                    "Found ${discovered.size} LG TV(s) on this Wi-Fi — tap to Pair!"
+                    "Found ${discovered.size} Smart TV(s) on this Wi-Fi — tap to Pair"
                 } else {
                     "Saved TV ${first.displayLabel} ready — tap Pair or Wake"
                 }
@@ -337,6 +360,14 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
 
     fun updateIp(ip: String) = _ui.update { it.copy(tvIp = ip) }
     fun updateMac(mac: String) = _ui.update { it.copy(tvMac = mac) }
+    fun updateBrand(brand: String) = _ui.update {
+        val norm = if (brand.equals("samsung", ignoreCase = true)) "samsung" else "lg"
+        it.copy(
+            tvBrand = norm,
+            usePinPairing = if (norm == "samsung") false else it.usePinPairing,
+            useTls = if (norm == "samsung") true else it.useTls
+        )
+    }
     fun updateNickname(name: String) = _ui.update { it.copy(tvNickname = name) }
     fun toggleTls(useTls: Boolean) = _ui.update { it.copy(useTls = useTls) }
     fun togglePinPairing(usePin: Boolean) = _ui.update { it.copy(usePinPairing = usePin) }
@@ -361,14 +392,14 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun scanLan() = viewModelScope.launch {
-        _ui.update { it.copy(scanning = true, status = "Shouting SSDP into your Wi-Fi…") }
+        _ui.update { it.copy(scanning = true, status = "Scanning Wi-Fi for LG & Samsung TVs...") }
         runCatching { SsdpDiscovery.discover(getApplication()) }
             .onSuccess { list ->
                 _ui.update {
                     it.copy(
                         scanning = false,
                         discovered = list,
-                        status = if (list.isEmpty()) "No LG TVs replied — type IP manually" else "Found ${list.size} LG TV(s)!"
+                        status = if (list.isEmpty()) "No Smart TVs replied — enter IP manually" else "Found ${list.size} Smart TV(s)"
                     )
                 }
             }
@@ -377,22 +408,62 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
             }
     }
 
-    /** 🏠 1-tap connect to a specific saved TV profile (preserves its MAC, clientKey & per-TV YouTube link!). */
+    /** 1-tap connect to a newly discovered TV — never leaks the previous TV's MAC or Room Name! */
+    fun connectDiscovered(tv: DiscoveredTv) = viewModelScope.launch {
+        val profiles = store.config.first().profiles
+        val matched = when {
+            tv.mac.isNotBlank() -> TvProfileCodec.findProfile(profiles, mac = tv.mac)
+            else -> profiles.firstOrNull { it.ip == tv.ip && it.brand.equals(tv.brand, ignoreCase = true) }
+        }
+
+        val targetUseTls = matched?.useTls ?: tv.suggestedTls
+        val targetMac = tv.mac.ifBlank { matched?.mac.orEmpty() }
+        val targetNickname = matched?.nickname.orEmpty()
+
+        _ui.update {
+            it.copy(
+                tvIp = tv.ip,
+                tvMac = targetMac,
+                tvBrand = tv.brand,
+                tvNickname = targetNickname,
+                activeProfileId = matched?.id.orEmpty(),
+                useTls = targetUseTls,
+                usePinPairing = if (tv.brand == "samsung") false else it.usePinPairing,
+                status = "Connecting to ${tv.name} (${tv.ip})..."
+            )
+        }
+        connectInternal(
+            ip = tv.ip,
+            brand = tv.brand,
+            useTls = targetUseTls,
+            savedKey = matched?.clientKey.orEmpty(),
+            pairingType = if (tv.brand == "lg" && _ui.value.usePinPairing) "PIN" else "PROMPT",
+            forceFresh = false,
+            expectedMac = matched?.mac.orEmpty(),
+            profileHint = matched,
+            silentFail = false
+        )
+    }
+
+    /** 1-tap connect to a specific saved TV profile (preserves its brand, MAC, clientKey & per-TV YouTube link). */
     fun connectSavedProfile(profile: SavedTvProfile) = viewModelScope.launch {
         _ui.update {
             it.copy(
                 tvIp = profile.ip,
                 tvMac = profile.mac,
+                tvBrand = profile.brand,
                 tvNickname = profile.nickname,
                 useTls = profile.useTls,
-                status = "Connecting to ${profile.displayLabel} (${profile.ip})…"
+                usePinPairing = if (profile.isSamsung) false else it.usePinPairing,
+                status = "Connecting to ${profile.displayLabel} (${profile.ip})..."
             )
         }
         connectInternal(
             ip = profile.ip,
+            brand = profile.brand,
             useTls = profile.useTls,
             savedKey = profile.clientKey,
-            pairingType = if (_ui.value.usePinPairing) "PIN" else "PROMPT",
+            pairingType = if (!profile.isSamsung && _ui.value.usePinPairing) "PIN" else "PROMPT",
             forceFresh = false,
             expectedMac = profile.mac,
             profileHint = profile,
@@ -404,13 +475,18 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         val state = _ui.value
         val ip = (ipOverride ?: state.tvIp).trim()
         if (ip.isBlank()) {
-            _ui.update { it.copy(status = "Enter your TV's IP address first!") }
+            _ui.update { it.copy(status = "Enter your TV's IP address first") }
             return@launch
         }
+        val brand = state.tvBrand.ifBlank { "lg" }
         _ui.update {
             it.copy(
                 tvIp = ip,
-                status = if (forceFresh) "Re-pairing with expanded permissions — Accept on TV!" else "Pairing with $ip…"
+                status = when {
+                    forceFresh -> "Re-pairing with expanded permissions — Accept on TV"
+                    brand == "samsung" -> "Pairing with Samsung TV ($ip) — tap Allow on TV"
+                    else -> "Pairing with $ip..."
+                }
             )
         }
         val profiles = store.config.first().profiles
@@ -419,14 +495,16 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
             profileId = if (ipOverride == null) state.activeProfileId else "",
             mac = if (ipOverride == null) state.tvMac else "",
             ip = ip
-        )
+        )?.takeIf { it.brand.equals(brand, ignoreCase = true) }
+
         connectInternal(
             ip = ip,
+            brand = brand,
             useTls = state.useTls,
             savedKey = if (!forceFresh) matched?.clientKey.orEmpty() else "",
-            pairingType = if (state.usePinPairing) "PIN" else "PROMPT",
+            pairingType = if (brand == "lg" && state.usePinPairing) "PIN" else "PROMPT",
             forceFresh = forceFresh,
-            expectedMac = "", // Manual connect accepts whatever TV is at that IP & saves under ITS real MAC!
+            expectedMac = "",
             profileHint = matched,
             silentFail = false
         )
@@ -434,6 +512,7 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
 
     private suspend fun connectInternal(
         ip: String,
+        brand: String,
         useTls: Boolean,
         savedKey: String,
         pairingType: String,
@@ -442,7 +521,7 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         profileHint: SavedTvProfile?,
         silentFail: Boolean
     ): Boolean {
-        // Only unlink previous YouTube Lounge session when switching to a DIFFERENT TV!
+        val isSamsung = brand.equals("samsung", ignoreCase = true)
         val keepExistingYt = profileHint != null &&
             profileHint.ytScreenId.isNotBlank() &&
             profileHint.ytScreenId == ytClient.screenId &&
@@ -452,6 +531,74 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         return runCatching {
+            if (isSamsung) {
+                client.disconnect()
+                val restInfoDef = viewModelScope.async(kotlinx.coroutines.Dispatchers.IO) {
+                    SsdpDiscovery.fetchSamsungRestInfo(ip)
+                }
+                val token = samsungClient.connect(
+                    host = ip,
+                    useTls = useTls,
+                    savedToken = savedKey
+                )
+                val restInfo = restInfoDef.await()
+                val detectedMac = normalizeMac(restInfo?.wifiMac)
+
+                if (expectedMac.isNotBlank() && isDifferentHardwareMac(expectedMac, detectedMac)) {
+                    samsungClient.disconnect()
+                    error("Different Samsung TV detected at $ip (MAC $detectedMac != $expectedMac)")
+                }
+
+                val safeExplicitId = if (profileHint != null && !isDifferentHardwareMac(profileHint.mac, detectedMac)) {
+                    profileHint.id
+                } else ""
+                val safeNickname = _ui.value.tvNickname.takeIf {
+                    it.isNotBlank() && !isDifferentHardwareMac(profileHint?.mac, detectedMac)
+                }
+                val finalMac = detectedMac.ifBlank {
+                    if (!isDifferentHardwareMac(profileHint?.mac, detectedMac)) _ui.value.tvMac else ""
+                }
+                val (updatedProfiles, savedProfile) = store.upsertProfile(
+                    ip = ip,
+                    mac = finalMac,
+                    brand = "samsung",
+                    explicitId = safeExplicitId,
+                    nickname = safeNickname,
+                    model = restInfo?.displayName?.ifBlank { "Samsung Tizen TV" } ?: "Samsung Tizen TV",
+                    clientKey = token,
+                    useTls = useTls
+                )
+
+                _ui.update {
+                    it.copy(
+                        connected = true,
+                        showConnectionPanel = false,
+                        awaitingPin = false,
+                        tvBrand = "samsung",
+                        activeProfileId = savedProfile.id,
+                        savedProfiles = updatedProfiles,
+                        tvIp = savedProfile.ip,
+                        tvMac = savedProfile.mac,
+                        tvNickname = savedProfile.nickname,
+                        apps = SAMSUNG_POPULAR_APPS,
+                        inputs = listOf(TvInput("KEY_SOURCE", "Switch Source / HDMI")),
+                        foregroundAppId = "",
+                        connectionInfo = TvConnectionInfo(wifiMac = savedProfile.mac),
+                        systemInfo = TvSystemInfo(modelName = savedProfile.model.ifBlank { "Samsung Tizen TV" }),
+                        tvModelLabel = buildString {
+                            if (savedProfile.nickname.isNotBlank()) append("${savedProfile.nickname} · ")
+                            append(savedProfile.model.ifBlank { "Samsung Tizen ($ip)" })
+                        },
+                        status = "Connected to ${savedProfile.displayLabel}"
+                    )
+                }
+                pushEvent("TV", "Connected to Samsung ${savedProfile.displayLabel} ($ip)")
+                syncYouTubeForProfile(savedProfile)
+                return@runCatching true
+            }
+
+            // LG webOS SSAP connection
+            samsungClient.disconnect()
             val key = client.connect(
                 host = ip,
                 useTls = useTls,
@@ -467,11 +614,9 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
             val swInfo = swDef.await()
             val detectedMac = normalizeMac(connInfo.primaryMac)
 
-            // 🚨 Multi-home anti-collision check: if we tried to auto-reconnect Home A's profile,
-            // but Home B's TV owns `192.168.1.50` on this router, abort cleanly!
             if (expectedMac.isNotBlank() && isDifferentHardwareMac(expectedMac, detectedMac)) {
                 client.disconnect()
-                error("Different LG TV detected at $ip (MAC $detectedMac ≠ $expectedMac)")
+                error("Different LG TV detected at $ip (MAC $detectedMac != $expectedMac)")
             }
 
             attachLiveSubscriptions()
@@ -500,6 +645,7 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
             val (updatedProfiles, savedProfile) = store.upsertProfile(
                 ip = ip,
                 mac = detectedMac.ifBlank { if (!isDifferentHardwareMac(profileHint?.mac, detectedMac)) _ui.value.tvMac else "" },
+                brand = "lg",
                 explicitId = safeExplicitId,
                 nickname = safeNickname,
                 model = swInfo?.modelName,
@@ -512,6 +658,7 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
                     connected = true,
                     showConnectionPanel = false,
                     awaitingPin = false,
+                    tvBrand = "lg",
                     activeProfileId = savedProfile.id,
                     savedProfiles = updatedProfiles,
                     tvIp = savedProfile.ip,
@@ -526,38 +673,14 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
                     foregroundAppId = fgApp,
                     connectionInfo = connInfo,
                     tvModelLabel = buildString {
-                        if (savedProfile.nickname.isNotBlank()) append("${savedProfile.nickname} ·")
+                        if (savedProfile.nickname.isNotBlank()) append("${savedProfile.nickname} · ")
                         append(swInfo?.displayLabel ?: "LG TV ($ip)")
                     },
-                    status = "Connected to ${savedProfile.displayLabel} (0 ads loaded!)"
+                    status = "Connected to ${savedProfile.displayLabel}"
                 )
             }
             pushEvent("TV", "Connected to ${savedProfile.displayLabel} ($ip)")
-
-            // Sync strictly THIS TV profile's saved YouTube Lounge link (never another home's!)
-            if (savedProfile.hasYouTube) {
-                val alreadyActiveForThisTv = ytClient.isConnected && ytClient.screenId == savedProfile.ytScreenId
-                if (!alreadyActiveForThisTv) {
-                    ytClient.restoreSaved(savedProfile.ytScreenId, savedProfile.ytLoungeToken, savedProfile.ytScreenName)
-                    viewModelScope.launch {
-                        runCatching { ytClient.connect() }
-                            .onSuccess {
-                                val (profs, _) = store.upsertProfile(
-                                    explicitId = savedProfile.id,
-                                    ip = savedProfile.ip,
-                                    mac = savedProfile.mac,
-                                    ytScreenId = ytClient.screenId,
-                                    ytLoungeToken = ytClient.loungeToken,
-                                    ytScreenName = ytClient.screenName
-                                )
-                                _ui.update { s -> s.copy(savedProfiles = profs) }
-                                pushEvent("YT", "Auto-reconnected ${ytClient.screenName}")
-                            }
-                    }
-                }
-            } else if (ytClient.isConnected) {
-                ytClient.unlink()
-            }
+            syncYouTubeForProfile(savedProfile)
             true
         }.onFailure { err ->
             if (!silentFail) {
@@ -572,18 +695,43 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         }.getOrDefault(false)
     }
 
-    /**
-     * Called from MainActivity.onResume() when returning from lock screen or background.
-     * Silently heals any mobile socket that Android Doze froze (LG TV or YouTube Live)!
-     */
+    private fun syncYouTubeForProfile(savedProfile: SavedTvProfile) {
+        if (savedProfile.hasYouTube) {
+            val alreadyActiveForThisTv = ytClient.isConnected && ytClient.screenId == savedProfile.ytScreenId
+            if (!alreadyActiveForThisTv) {
+                ytClient.restoreSaved(savedProfile.ytScreenId, savedProfile.ytLoungeToken, savedProfile.ytScreenName)
+                viewModelScope.launch {
+                    runCatching { ytClient.connect() }
+                        .onSuccess {
+                            val (profs, _) = store.upsertProfile(
+                                explicitId = savedProfile.id,
+                                ip = savedProfile.ip,
+                                mac = savedProfile.mac,
+                                brand = savedProfile.brand,
+                                ytScreenId = ytClient.screenId,
+                                ytLoungeToken = ytClient.loungeToken,
+                                ytScreenName = ytClient.screenName
+                            )
+                            _ui.update { s -> s.copy(savedProfiles = profs) }
+                            pushEvent("YT", "Auto-reconnected ${ytClient.screenName}")
+                        }
+                }
+            }
+        } else if (ytClient.isConnected) {
+            ytClient.unlink()
+        }
+    }
+
     fun onAppResumed() = viewModelScope.launch {
         val st = _ui.value
-        if (!client.isConnected && st.tvIp.isNotBlank()) {
+        val anyTvConnected = client.isConnected || samsungClient.isConnected
+        if (!anyTvConnected && st.tvIp.isNotBlank()) {
             val saved = store.config.first().profiles
             val match = TvProfileCodec.findProfile(saved, profileId = st.activeProfileId, mac = st.tvMac, ip = st.tvIp)
-            if (match != null && match.clientKey.isNotBlank()) {
+            if (match != null && (match.clientKey.isNotBlank() || match.isSamsung)) {
                 connectInternal(
                     ip = match.ip,
+                    brand = match.brand,
                     useTls = match.useTls,
                     savedKey = match.clientKey,
                     pairingType = "PROMPT",
@@ -602,12 +750,13 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
 
     fun disconnect() {
         client.disconnect()
+        samsungClient.disconnect()
         ytClient.unlink()
         _ui.update {
             it.copy(
                 connected = false,
                 activeProfileId = "",
-                status = "Disconnected from LG TV"
+                status = "Disconnected from TV"
             )
         }
     }
@@ -757,13 +906,21 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // --- ▶️ Per-TV YouTube Live Lounge + Ad Guard ---
-    fun openYouTubeOnTv() = runSafe("Opened YouTube on TV — go to Settings → Link with TV code") {
-        client.launchApp("youtube.leanback.v4")
+    // --- Per-TV YouTube Live Lounge + Ad Guard ---
+    fun openYouTubeOnTv() = runSafe("Opened YouTube on TV — go to Settings, Link with TV code") {
+        if (samsungClient.isConnected) {
+            samsungClient.launchApp("111299001912")
+        } else {
+            client.launchApp("youtube.leanback.v4")
+        }
     }
 
-    fun playYoutubeNative(queryOrUrl: String) = runSafe("Launching YouTube on TV…") {
-        client.playYoutube(queryOrUrl)
+    fun playYoutubeNative(queryOrUrl: String) = runSafe("Launching YouTube on TV...") {
+        if (samsungClient.isConnected) {
+            if (ytClient.isConnected) ytClient.playVideo(queryOrUrl) else samsungClient.launchApp("111299001912")
+        } else {
+            client.playYoutube(queryOrUrl)
+        }
     }
 
     fun pairYouTubeCode(code: String) = viewModelScope.launch {
@@ -914,9 +1071,11 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         WakeOnLan.wake(_ui.value.tvMac)
     }
 
-    // --- 🎮 Remote & Hardware Keys (with automatic Bluetooth HID fallback!) ---
+    // --- Remote & Hardware Keys (LG webOS + Samsung Tizen + Bluetooth HID) ---
     fun sendButton(name: String) = runSafe("Button: $name") {
-        if (client.isConnected) {
+        if (samsungClient.isConnected) {
+            samsungClient.sendButton(name)
+        } else if (client.isConnected) {
             client.sendButton(name)
         } else if (btHidState.value.connected) {
             when (name.uppercase()) {
@@ -936,7 +1095,9 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
 
     fun sendNumber(digit: Int) = runSafe("Digit $digit") {
         val clamped = digit.coerceIn(0, 9)
-        if (client.isConnected) {
+        if (samsungClient.isConnected) {
+            samsungClient.sendKey("KEY_$clamped")
+        } else if (client.isConnected) {
             client.sendButton(clamped.toString())
         } else if (btHidState.value.connected) {
             btHid.sendText(clamped.toString())
@@ -945,9 +1106,11 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // --- 🔊 Volume & Audio Output Routing ---
+    // --- Volume & Audio Output Routing ---
     fun volumeUp() = runSafe("Volume +") {
-        if (client.isConnected) {
+        if (samsungClient.isConnected) {
+            samsungClient.volumeUp()
+        } else if (client.isConnected) {
             client.volumeUp()
             refreshVolume()
         } else if (btHidState.value.connected) {
@@ -958,7 +1121,9 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun volumeDown() = runSafe("Volume -") {
-        if (client.isConnected) {
+        if (samsungClient.isConnected) {
+            samsungClient.volumeDown()
+        } else if (client.isConnected) {
             client.volumeDown()
             refreshVolume()
         } else if (btHidState.value.connected) {
@@ -968,9 +1133,21 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun setVolume(v: Int) = runSafe("Volume $v%") { client.setVolume(v); _ui.update { it.copy(volume = v) } }
+    fun setVolume(v: Int) = runSafe("Volume $v%") {
+        if (samsungClient.isConnected) {
+            error("Samsung Tizen uses Volume + / - keys (no absolute slider API)")
+        }
+        client.setVolume(v)
+        _ui.update { it.copy(volume = v) }
+    }
 
     fun toggleMute() = runSafe("Mute toggle") {
+        if (samsungClient.isConnected) {
+            samsungClient.toggleMute()
+            val next = !_ui.value.muted
+            _ui.update { it.copy(muted = next, status = if (next) "Muted" else "Unmuted") }
+            return@runSafe
+        }
         if (!client.isConnected && btHidState.value.connected) {
             btHid.sendConsumerKey(BluetoothHidRemote.ConsumerKeys.MUTE)
             return@runSafe
@@ -980,24 +1157,30 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         _ui.update { it.copy(muted = next, status = if (next) "Muted" else "Unmuted") }
     }
 
-    fun changeSoundOutput(output: String, label: String) = runSafe("Audio → $label") {
+    fun changeSoundOutput(output: String, label: String) = runSafe("Audio -> $label") {
         client.changeSoundOutput(output)
         _ui.update { it.copy(soundOutput = output) }
     }
 
-    // --- 📺 Channels, Power & OLED Saver ---
-    fun channelUp() = runSafe("CH +") { client.channelUp() }
-    fun channelDown() = runSafe("CH -") { client.channelDown() }
-    fun powerOff() = runSafe("Power Off") { client.turnOff() }
+    // --- Channels, Power & OLED Saver ---
+    fun channelUp() = runSafe("CH +") {
+        if (samsungClient.isConnected) samsungClient.channelUp() else client.channelUp()
+    }
+    fun channelDown() = runSafe("CH -") {
+        if (samsungClient.isConnected) samsungClient.channelDown() else client.channelDown()
+    }
+    fun powerOff() = runSafe("Power Off") {
+        if (samsungClient.isConnected) samsungClient.powerOff() else client.turnOff()
+    }
     fun toggleOledScreen() = runSafe("OLED screen toggle") {
         val next = !_ui.value.screenOn
         if (next) client.turnOnScreen() else client.turnOffScreen()
         _ui.update { it.copy(screenOn = next, status = if (next) "OLED Screen On" else "OLED Screen Off (Audio On)") }
     }
 
-    // --- ⏯️ Smart Media Transport ---
+    // --- Smart Media Transport ---
     fun media(action: String) = runSafe("Media: $action") {
-        if (!client.isConnected && btHidState.value.connected) {
+        if (!client.isConnected && !samsungClient.isConnected && btHidState.value.connected) {
             when (action) {
                 "play", "pause" -> btHid.sendConsumerKey(BluetoothHidRemote.ConsumerKeys.PLAY_PAUSE)
                 "rewind" -> btHid.sendConsumerKey(BluetoothHidRemote.ConsumerKeys.PREV_TRACK)
@@ -1006,7 +1189,7 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
             return@runSafe
         }
 
-        val onYoutube = _ui.value.foregroundAppId == "youtube.leanback.v4"
+        val onYoutube = _ui.value.foregroundAppId == "youtube.leanback.v4" || _ui.value.foregroundAppId == "111299001912"
         val snap = ytClient.snapshot.value
         val ytActive = ytClient.isConnected && snap.videoId.isNotBlank() &&
             (onYoutube || snap.playerState in listOf(1, 2, 3, 1081))
@@ -1023,6 +1206,16 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
             if (handled) return@runSafe
         }
 
+        if (samsungClient.isConnected) {
+            when (action) {
+                "play" -> samsungClient.play()
+                "pause" -> samsungClient.pause()
+                "rewind" -> samsungClient.rewind()
+                "ff" -> samsungClient.fastForward()
+            }
+            return@runSafe
+        }
+
         if (onYoutube && (action == "play" || action == "pause") && client.isConnected) {
             client.sendButton(action.uppercase())
             return@runSafe
@@ -1036,7 +1229,7 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // --- 🖱️ Trackpad, Scroll & Keyboard ---
+    // --- Trackpad, Scroll & Keyboard ---
     fun movePointer(dx: Int, dy: Int) = viewModelScope.launch {
         if (client.isConnected) {
             runCatching { client.movePointer(dx, dy) }
@@ -1054,35 +1247,52 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun clickPointer() = runSafe("Click") {
-        if (client.isConnected) client.clickPointer() else btHid.clickMouse()
+        if (samsungClient.isConnected) samsungClient.sendKey("KEY_ENTER")
+        else if (client.isConnected) client.clickPointer()
+        else btHid.clickMouse()
     }
 
-    fun sendText(text: String) = runSafe("⌨ Typed text") {
-        if (client.isConnected) client.insertText(text) else btHid.sendText(text)
+    fun sendText(text: String) = runSafe("Typed text") {
+        if (samsungClient.isConnected) samsungClient.insertText(text)
+        else if (client.isConnected) client.insertText(text)
+        else btHid.sendText(text)
     }
 
     fun backspace() = runSafe("Backspace") {
-        if (client.isConnected) client.deleteCharacters(1) else btHid.sendKeyTap(BluetoothHidRemote.HidKeys.BACKSPACE)
+        if (samsungClient.isConnected) samsungClient.sendKey("KEY_RETURN")
+        else if (client.isConnected) client.deleteCharacters(1)
+        else btHid.sendKeyTap(BluetoothHidRemote.HidKeys.BACKSPACE)
     }
 
     fun sendEnter() = runSafe("Enter") {
-        if (client.isConnected) client.sendEnterKey() else btHid.sendKeyTap(BluetoothHidRemote.HidKeys.ENTER)
+        if (samsungClient.isConnected) samsungClient.sendKey("KEY_ENTER")
+        else if (client.isConnected) client.sendEnterKey()
+        else btHid.sendKeyTap(BluetoothHidRemote.HidKeys.ENTER)
     }
 
-    // --- 🚀 Apps, Inputs, Browser URL, Toasts & Alerts ---
+    // --- Apps, Inputs, Browser URL, Toasts & Alerts ---
     fun launchApp(id: String) = runSafe("Launching $id") {
-        client.launchApp(id)
+        if (samsungClient.isConnected) samsungClient.launchApp(id) else client.launchApp(id)
         _ui.update { it.copy(foregroundAppId = id) }
     }
 
     fun closeApp(id: String) = runSafe("Closed $id") {
         if (id.isBlank()) return@runSafe
+        if (samsungClient.isConnected) {
+            samsungClient.sendKey("KEY_EXIT")
+            _ui.update { it.copy(foregroundAppId = "") }
+            return@runSafe
+        }
         client.closeApp(id)
         val fg = runCatching { client.getForegroundApp() }.getOrDefault("")
         _ui.update { it.copy(foregroundAppId = fg) }
     }
 
-    fun switchInput(id: String) = runSafe("Switched to $id") {
+    fun switchInput(id: String) = runSafe("Switched input") {
+        if (samsungClient.isConnected) {
+            samsungClient.openSourceMenu()
+            return@runSafe
+        }
         client.switchInput(id)
         val fg = runCatching { client.getForegroundApp() }.getOrDefault("")
         _ui.update { it.copy(foregroundAppId = fg) }
@@ -1138,6 +1348,7 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         adGuard.clearTimer()
         ytClient.disconnect()
         client.disconnect()
+        samsungClient.disconnect()
         btHid.stop()
         super.onCleared()
     }
