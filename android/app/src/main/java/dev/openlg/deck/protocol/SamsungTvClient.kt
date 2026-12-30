@@ -10,6 +10,10 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.net.URLEncoder
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
@@ -30,14 +34,19 @@ val SAMSUNG_POPULAR_APPS = listOf(
 )
 
 /**
- * Clean-Room Samsung Tizen Smart TV WebSocket Client (2016–2025+ models).
+ * Clean-Room Multi-Generation Samsung Smart TV Client (2010–2025+ models).
  *
- * - 2018+ Tizen (`useTls = true`): `wss://<ip>:8002/api/v2/channels/samsung.remote.control?name=<b64>[&token=<token>]`
- * - 2016–2017 Tizen (`useTls = false`): `ws://<ip>:8001/api/v2/channels/samsung.remote.control?name=<b64>`
+ * Automatically negotiates the right protocol for the TV:
+ * 1. 2018+ Tizen (`wss://<ip>:8002/api/v2/channels/samsung.remote.control?name=<b64>[&token=<token>]`)
+ * 2. 2016–2017 Tizen (`ws://<ip>:8001/api/v2/channels/samsung.remote.control?name=<b64>`)
+ * 3. Pre-2016 Legacy SHP / Orsay (`tcp://<ip>:55000`, `iphone.livingroom.iapp.samsung` binary protocol)
  */
 class SamsungTvClient {
     companion object {
         const val DEFAULT_CLIENT_NAME = "OpenLG Deck"
+        const val LEGACY_APP_STRING = "iphone.livingroom.iapp.samsung"
+        const val LEGACY_55000_TOKEN = "legacy-55000"
+        const val WS_8001_TOKEN = "ws-8001"
 
         fun encodeBase64(text: String): String =
             Base64.getEncoder().encodeToString(text.toByteArray(Charsets.UTF_8))
@@ -52,11 +61,64 @@ class SamsungTvClient {
             val port = if (useTls) 8002 else 8001
             val b64Name = URLEncoder.encode(encodeBase64(clientName), "UTF-8")
             val base = "$scheme://$host:$port/api/v2/channels/samsung.remote.control?name=$b64Name"
-            return if (useTls && savedToken.isNotBlank()) {
-                "$base&token=${URLEncoder.encode(savedToken.trim(), "UTF-8")}"
+            val cleanToken = savedToken.trim()
+                .takeIf { it.isNotBlank() && it != LEGACY_55000_TOKEN && it != WS_8001_TOKEN }
+            return if (useTls && !cleanToken.isNullOrBlank()) {
+                "$base&token=${URLEncoder.encode(cleanToken, "UTF-8")}"
             } else {
                 base
             }
+        }
+
+        private fun writeLe16Bytes(out: ByteArrayOutputStream, data: ByteArray) {
+            out.write(data.size and 0xFF)
+            out.write((data.size shr 8) and 0xFF)
+            out.write(data)
+        }
+
+        private fun writeLe16Utf8(out: ByteArrayOutputStream, value: String) {
+            writeLe16Bytes(out, value.toByteArray(Charsets.UTF_8))
+        }
+
+        /**
+         * Pre-2016 Samsung C/D/E/F-series Legacy TCP (:55000) authentication packet.
+         */
+        fun buildLegacyAuthPacket(
+            localIp: String = "192.168.0.1",
+            clientId: String = "00-00-00-00-00-00",
+            clientName: String = DEFAULT_CLIENT_NAME
+        ): ByteArray {
+            val payload = ByteArrayOutputStream().apply {
+                write(0x64)
+                write(0x00)
+                writeLe16Utf8(this, encodeBase64(localIp))
+                writeLe16Utf8(this, encodeBase64(clientId))
+                writeLe16Utf8(this, encodeBase64(clientName))
+            }.toByteArray()
+
+            return ByteArrayOutputStream().apply {
+                write(0x00)
+                writeLe16Utf8(this, LEGACY_APP_STRING)
+                writeLe16Bytes(this, payload)
+            }.toByteArray()
+        }
+
+        /**
+         * Pre-2016 Samsung C/D/E/F-series Legacy TCP (:55000) remote key packet.
+         */
+        fun buildLegacyKeyPacket(samsungKey: String): ByteArray {
+            val payload = ByteArrayOutputStream().apply {
+                write(0x00)
+                write(0x00)
+                write(0x00)
+                writeLe16Utf8(this, encodeBase64(samsungKey))
+            }.toByteArray()
+
+            return ByteArrayOutputStream().apply {
+                write(0x00)
+                writeLe16Utf8(this, LEGACY_APP_STRING)
+                writeLe16Bytes(this, payload)
+            }.toByteArray()
         }
 
         fun buildRemoteKeyPayload(samsungKey: String, cmd: String = "Click"): JSONObject =
@@ -136,11 +198,20 @@ class SamsungTvClient {
         }
     }
 
+    private class PairingRejectedException(message: String) : RuntimeException(message)
+
     private var socket: WebSocket? = null
+    private var legacySocket: Socket? = null
+    private var legacyHost: String = ""
+    private var legacyLocalIp: String = "192.168.0.1"
     private val httpClient: OkHttpClient = buildLanOkHttpClient()
 
     @Volatile
     var isConnected: Boolean = false
+        private set
+
+    @Volatile
+    var isLegacyMode: Boolean = false
         private set
 
     @Volatile
@@ -162,11 +233,16 @@ class SamsungTvClient {
             .sslSocketFactory(sslContext.socketFactory, trustManager)
             .hostnameVerifier { _, _ -> true }
             .pingInterval(20, TimeUnit.SECONDS)
-            .connectTimeout(6, TimeUnit.SECONDS)
+            .connectTimeout(4, TimeUnit.SECONDS)
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .build()
     }
 
+    /**
+     * Auto-negotiates the right Samsung remote protocol:
+     * - Known legacy token -> `:55000` directly
+     * - Otherwise tries Tizen `:8002` (TLS) -> Tizen `:8001` (WS) -> Legacy SHP/Orsay `:55000` (TCP)
+     */
     suspend fun connect(
         host: String,
         useTls: Boolean = true,
@@ -174,11 +250,47 @@ class SamsungTvClient {
     ): String = withContext(Dispatchers.IO) {
         disconnect()
         token = savedToken
+
+        val attempts: List<String> = when {
+            savedToken == LEGACY_55000_TOKEN -> listOf("legacy55000", "ws8001", "wss8002")
+            useTls -> listOf("wss8002", "ws8001", "legacy55000")
+            else -> listOf("ws8001", "legacy55000", "wss8002")
+        }
+
+        var lastError: Throwable? = null
+        for (mode in attempts) {
+            try {
+                return@withContext when (mode) {
+                    "wss8002" -> connectWebSocket(host, useTls = true, savedToken = savedToken)
+                    "ws8001" -> connectWebSocket(host, useTls = false, savedToken = "")
+                    else -> connectLegacy55000(host)
+                }
+            } catch (rejected: PairingRejectedException) {
+                throw rejected
+            } catch (err: Throwable) {
+                lastError = err
+                disconnectSilent()
+            }
+        }
+
+        throw RuntimeException(
+            "Samsung TV at $host didn't respond on ports 8002, 8001, or 55000. " +
+                "Check TV Settings -> Network / External Device Manager, or use Deck -> Bluetooth HID. " +
+                "(${lastError?.message ?: "connection refused"})"
+        )
+    }
+
+    private suspend fun connectWebSocket(
+        host: String,
+        useTls: Boolean,
+        savedToken: String
+    ): String {
         val url = buildWsUrl(host, useTls, savedToken)
         val ready = CompletableDeferred<String>()
 
-        socket = httpClient.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
+        val ws = httpClient.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                isLegacyMode = false
                 isConnected = true
             }
 
@@ -187,17 +299,22 @@ class SamsungTvClient {
                 when (msg.optString("event")) {
                     "ms.channel.connect" -> {
                         val newToken = msg.optJSONObject("data")?.optString("token").orEmpty()
-                        val resolved = newToken.ifBlank { savedToken }
+                        val resolved = when {
+                            newToken.isNotBlank() -> newToken
+                            useTls -> savedToken
+                            else -> WS_8001_TOKEN
+                        }
                         token = resolved
+                        isLegacyMode = false
                         isConnected = true
                         if (!ready.isCompleted) ready.complete(resolved)
                     }
                     "ms.channel.unauthorized" -> {
-                        val err = RuntimeException("Samsung TV denied access — tap Allow on your TV screen")
+                        val err = PairingRejectedException("Samsung TV denied access — select Allow on your TV screen.")
                         if (!ready.isCompleted) ready.completeExceptionally(err)
                     }
                     "ms.channel.timeOut" -> {
-                        val err = RuntimeException("Samsung TV pairing timed out — tap Allow on TV")
+                        val err = PairingRejectedException("Samsung TV pairing timed out — select Allow on your TV screen.")
                         if (!ready.isCompleted) ready.completeExceptionally(err)
                     }
                 }
@@ -212,14 +329,115 @@ class SamsungTvClient {
                 if (socket === webSocket) handleDrop()
             }
         })
+        socket = ws
 
-        withTimeout(45_000) { ready.await() }
+        return withTimeout(45_000) { ready.await() }
+    }
+
+    /**
+     * Pre-2016 Samsung C/D/E/F-series Legacy TCP (:55000) handshake.
+     */
+    private fun connectLegacy55000(host: String): String {
+        val sock = Socket()
+        sock.connect(InetSocketAddress(host, 55000), 3500)
+        sock.soTimeout = 45_000
+        val localIp = sock.localAddress?.hostAddress ?: "192.168.0.1"
+        val out = sock.getOutputStream()
+        val input = DataInputStream(sock.getInputStream())
+
+        out.write(buildLegacyAuthPacket(localIp = localIp))
+        out.flush()
+
+        // Read TV handshake reply frames (0x0A 0x00 = waiting for user Allow, 0x64 0x00 0x01 = granted, 0x64 0x00 0x00 = denied)
+        val deadline = System.currentTimeMillis() + 45_000
+        while (System.currentTimeMillis() < deadline) {
+            val firstByte = input.read()
+            if (firstByte == -1) break
+            val appLen = readLe16(input)
+            if (appLen < 0 || appLen > 4096) break
+            val appBytes = ByteArray(appLen)
+            input.readFully(appBytes)
+            val payloadLen = readLe16(input)
+            if (payloadLen < 0 || payloadLen > 4096) break
+            val payload = ByteArray(payloadLen)
+            input.readFully(payload)
+
+            if (payload.size >= 4 && payload[0] == 0x64.toByte() && payload[1] == 0x00.toByte()) {
+                if (payload[2] == 0x01.toByte()) {
+                    // Granted!
+                    legacySocket = sock
+                    legacyHost = host
+                    legacyLocalIp = localIp
+                    isLegacyMode = true
+                    isConnected = true
+                    token = LEGACY_55000_TOKEN
+                    return LEGACY_55000_TOKEN
+                } else if (payload[2] == 0x00.toByte()) {
+                    runCatching { sock.close() }
+                    throw PairingRejectedException("Samsung TV denied access — select Allow on your TV screen.")
+                }
+            }
+            if (payload.size >= 2 && payload[0] == 0x65.toByte() && payload[1] == 0x00.toByte()) {
+                runCatching { sock.close() }
+                throw PairingRejectedException("Samsung TV pairing timed out — try again and select Allow on TV.")
+            }
+            // 0x0A 0x00 = TV is showing Allow prompt on screen — keep waiting for next frame
+        }
+
+        // Some older C/D-series TVs accept commands immediately after auth without a 0x64 reply
+        legacySocket = sock
+        legacyHost = host
+        legacyLocalIp = localIp
+        isLegacyMode = true
+        isConnected = true
+        token = LEGACY_55000_TOKEN
+        return LEGACY_55000_TOKEN
+    }
+
+    private fun readLe16(input: DataInputStream): Int {
+        val lo = input.read()
+        val hi = input.read()
+        if (lo == -1 || hi == -1) return -1
+        return lo or (hi shl 8)
+    }
+
+    private fun sendLegacyKey(samsungKey: String) {
+        val packet = buildLegacyKeyPacket(samsungKey)
+        val firstTry = runCatching {
+            val s = legacySocket
+            if (s == null || s.isClosed || !s.isConnected) error("closed")
+            s.getOutputStream().apply {
+                write(packet)
+                flush()
+            }
+        }
+        if (firstTry.isSuccess) return
+
+        // Samsung E/F series often drops idle :55000 sockets after ~10s — transparently reopen + resend!
+        runCatching { legacySocket?.close() }
+        val fresh = Socket()
+        fresh.connect(InetSocketAddress(legacyHost, 55000), 3000)
+        fresh.soTimeout = 3000
+        val out = fresh.getOutputStream()
+        out.write(buildLegacyAuthPacket(localIp = legacyLocalIp))
+        out.write(packet)
+        out.flush()
+        legacySocket = fresh
     }
 
     private fun handleDrop() {
         isConnected = false
         socket = null
         onDisconnected?.invoke()
+    }
+
+    private fun disconnectSilent() {
+        isConnected = false
+        isLegacyMode = false
+        socket?.close(1000, "bye")
+        socket = null
+        runCatching { legacySocket?.close() }
+        legacySocket = null
     }
 
     private suspend fun sendJson(payload: JSONObject) = withContext(Dispatchers.IO) {
@@ -229,25 +447,38 @@ class SamsungTvClient {
         }
     }
 
-    suspend fun sendKey(samsungKey: String) = sendJson(buildRemoteKeyPayload(samsungKey))
+    suspend fun sendKey(samsungKey: String) = withContext(Dispatchers.IO) {
+        if (isLegacyMode) {
+            sendLegacyKey(samsungKey)
+        } else {
+            sendJson(buildRemoteKeyPayload(samsungKey))
+        }
+    }
+
     suspend fun sendButton(name: String) = sendKey(mapButtonToSamsungKey(name))
     suspend fun volumeUp() = sendKey("KEY_VOLUP")
     suspend fun volumeDown() = sendKey("KEY_VOLDOWN")
     suspend fun toggleMute() = sendKey("KEY_MUTE")
     suspend fun channelUp() = sendKey("KEY_CHUP")
     suspend fun channelDown() = sendKey("KEY_CHDOWN")
-    suspend fun powerOff() = sendKey("KEY_POWER")
+    suspend fun powerOff() = sendKey(if (isLegacyMode) "KEY_POWEROFF" else "KEY_POWER")
     suspend fun openSourceMenu() = sendKey("KEY_SOURCE")
     suspend fun play() = sendKey("KEY_PLAY")
     suspend fun pause() = sendKey("KEY_PAUSE")
     suspend fun rewind() = sendKey("KEY_REWIND")
     suspend fun fastForward() = sendKey("KEY_FF")
-    suspend fun insertText(text: String) = sendJson(buildTextInputPayload(text))
-    suspend fun launchApp(appId: String) = sendJson(buildAppLaunchPayload(appId))
+
+    suspend fun insertText(text: String) {
+        if (isLegacyMode) error("Direct keyboard typing requires a 2016+ Samsung Tizen TV")
+        sendJson(buildTextInputPayload(text))
+    }
+
+    suspend fun launchApp(appId: String) {
+        if (isLegacyMode) error("Direct app launching requires a 2016+ Samsung Tizen TV — use Smart Hub / Menu on remote")
+        sendJson(buildAppLaunchPayload(appId))
+    }
 
     fun disconnect() {
-        isConnected = false
-        socket?.close(1000, "bye")
-        socket = null
+        disconnectSilent()
     }
 }
