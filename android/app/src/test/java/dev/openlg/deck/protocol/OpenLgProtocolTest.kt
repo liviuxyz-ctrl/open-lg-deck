@@ -245,6 +245,30 @@ class OpenLgProtocolTest {
         val appPayload = SamsungTvClient.buildAppLaunchPayload("111299001912")
         assertEquals("ed.apps.launch", appPayload.getJSONObject("params").getString("event"))
         assertEquals("111299001912", appPayload.getJSONObject("params").getJSONObject("data").getString("appId"))
+
+        // Legacy pre-2016 Samsung (:55000) binary auth & key framing
+        val authPkt = SamsungTvClient.buildLegacyAuthPacket(localIp = "192.168.0.50", clientName = "OpenLG Deck")
+        assertEquals(0x00.toByte(), authPkt[0])
+        assertTrue(String(authPkt, Charsets.UTF_8).contains(SamsungTvClient.LEGACY_APP_STRING))
+        val keyPkt = SamsungTvClient.buildLegacyKeyPacket("KEY_VOLUP")
+        assertEquals(0x00.toByte(), keyPkt[0])
+        assertTrue(String(keyPkt, Charsets.UTF_8).contains(SamsungTvClient.encodeBase64("KEY_VOLUP")))
+
+        // Legacy SHP SSDP header doesn't leak raw "SHP, UPnP/1.0..." string & parses UPnP friendlyName
+        val shpResp = """
+            HTTP/1.1 200 OK
+            ST: urn:dial-multiscreen-org:service:dial:1
+            SERVER: SHP, UPnP/1.0, Samsung UPnP SDK/1.0
+            LOCATION: http://192.168.0.103:7676/smp_15_
+        """.trimIndent()
+        val parsedShp = SsdpDiscovery.parseResponse(shpResp, "192.168.0.103")!!
+        assertEquals("samsung", parsedShp.brand)
+        assertFalse(parsedShp.suggestedTls)
+        assertFalse(parsedShp.name.startsWith("SHP"))
+        assertEquals(
+            "[TV] Samsung LED40",
+            SsdpDiscovery.parseUpnpFriendlyName("<device><friendlyName>[TV] Samsung LED40</friendlyName></device>")
+        )
     }
 
     @Test

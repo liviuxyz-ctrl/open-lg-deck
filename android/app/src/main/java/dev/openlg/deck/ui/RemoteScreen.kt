@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -51,6 +52,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
@@ -81,12 +83,14 @@ import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.WifiFind
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -406,7 +410,7 @@ private fun RemoteTab(
             }
         } else {
             PillActionKey(
-                label = "Scan & pair your LG TV",
+                label = "Find your TV on Wi-Fi",
                 icon = Icons.Rounded.WifiFind,
                 accent = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -1089,6 +1093,32 @@ private fun ConnectionBottomSheet(
     click: (() -> Unit) -> Unit,
     onDismiss: () -> Unit
 ) {
+    var showAdvanced by remember { mutableStateOf(false) }
+    var editingProfileId by remember { mutableStateOf<String?>(null) }
+    var editingName by remember { mutableStateOf("") }
+    var userInitiatedConnect by remember { mutableStateOf(false) }
+    var initialActiveId by remember { mutableStateOf(state.activeProfileId) }
+    var hasScannedOnce by remember { mutableStateOf(false) }
+
+    // Automatically scan the current Wi-Fi the moment the TV picker opens
+    LaunchedEffect(Unit) {
+        vm.clearConnectError()
+        if (!state.scanning) {
+            vm.scanLan()
+        }
+        hasScannedOnce = true
+    }
+
+    // Auto-close sheet once a user-initiated connect succeeds
+    LaunchedEffect(state.connected, state.activeProfileId, state.connectingIp) {
+        if (userInitiatedConnect && state.connected && state.connectingIp.isBlank() &&
+            (state.activeProfileId != initialActiveId || initialActiveId.isBlank())
+        ) {
+            userInitiatedConnect = false
+            onDismiss()
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -1101,275 +1131,649 @@ private fun ConnectionBottomSheet(
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Clean Header: Title + Scan button
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("TV connection", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PillActionKey(
-                        label = if (state.scanning) "Scanning..." else "Scan Wi-Fi",
-                        icon = Icons.Rounded.WifiFind,
-                        accent = state.scanning,
-                        onClick = { click { vm.scanLan() } }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Choose a TV",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary
                     )
-                    if (state.connected) {
-                        CircleIconKey(
-                            icon = Icons.Rounded.LinkOff,
-                            contentDescription = "Disconnect",
-                            size = 38.dp,
-                            iconSize = 18.dp,
-                            danger = true,
-                            onClick = { click { vm.disconnect() } }
-                        )
+                    Text(
+                        text = if (state.scanning) {
+                            "Looking for LG and Samsung TVs on Wi-Fi..."
+                        } else if (state.connected) {
+                            "Connected to ${state.tvNickname.ifBlank { state.tvIp }}"
+                        } else {
+                            "Tap a TV below to connect"
+                        },
+                        fontSize = 12.sp,
+                        color = TextSecondary
+                    )
+                }
+                PillActionKey(
+                    label = if (state.scanning) "Scanning" else "Scan",
+                    icon = Icons.Rounded.WifiFind,
+                    accent = state.scanning,
+                    onClick = { click { vm.scanLan() } }
+                )
+            }
+
+            if (state.scanning) {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp)),
+                    color = AccentAmber,
+                    trackColor = SurfaceDeep
+                )
+            }
+
+            // Live Pairing / Waiting Banner (keeps user informed while TV shows Allow/Accept/PIN!)
+            if (state.connectingIp.isNotBlank() || state.awaitingPin) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = AccentAmberSoft,
+                    border = BorderStroke(1.dp, AccentAmber.copy(alpha = 0.5f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (!state.awaitingPin) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = AccentAmber
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = if (state.awaitingPin) "Enter TV PIN" else "Confirm on your TV",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = AccentAmber
+                                )
+                                Text(
+                                    text = state.pairingHint.ifBlank { "Waiting for TV to respond..." },
+                                    fontSize = 12.sp,
+                                    color = TextPrimary
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    userInitiatedConnect = false
+                                    click { vm.cancelConnect() }
+                                },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Cancel", tint = TextSecondary, modifier = Modifier.size(18.dp))
+                            }
+                        }
+
+                        if (state.awaitingPin) {
+                            var pin by remember { mutableStateOf("") }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = pin,
+                                    onValueChange = { pin = it },
+                                    label = { Text("8-digit PIN shown on TV") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = deckTextFieldColors(),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                PillActionKey(
+                                    label = "Verify",
+                                    filledAccent = true,
+                                    onClick = {
+                                        userInitiatedConnect = true
+                                        click { vm.submitPin(pin) }
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            // Brand Selector: LG webOS | Samsung Tizen
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = SurfaceDeep
-            ) {
-                Row(Modifier.padding(3.dp)) {
-                    listOf("lg" to "LG webOS", "samsung" to "Samsung Tizen").forEach { (brandId, label) ->
-                        val sel = state.tvBrand.equals(brandId, ignoreCase = true)
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(if (sel) SurfaceKey else SurfaceDeep)
-                                .clickable { click { vm.updateBrand(brandId) } }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center
+            // Clear Inline Connection Error Banner
+            if (state.connectError.isNotBlank() && state.connectingIp.isBlank()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = AccentRedSoft,
+                    border = BorderStroke(1.dp, AccentRed.copy(alpha = 0.4f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Couldn't connect", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = AccentRed)
+                            Text(state.connectError, fontSize = 12.sp, color = TextPrimary)
+                        }
+                        IconButton(onClick = { vm.clearConnectError() }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+
+            // SECTION 1: Nearby TVs on this Wi-Fi (Vertical cards — zero truncation!)
+            SectionTitle(
+                title = "Nearby on Wi-Fi",
+                trailing = if (state.discovered.isNotEmpty()) {
+                    {
+                        Text(
+                            text = "${state.discovered.size} found",
+                            fontSize = 12.sp,
+                            color = TextSecondary
+                        )
+                    }
+                } else null
+            )
+
+            if (state.discovered.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.discovered.forEach { tv ->
+                        val isSamsung = tv.brand.equals("samsung", ignoreCase = true)
+                        val matchedSaved = state.savedProfiles.firstOrNull {
+                            (tv.mac.isNotBlank() && it.mac.equals(tv.mac, ignoreCase = true)) ||
+                                (it.ip == tv.ip && it.brand.equals(tv.brand, ignoreCase = true))
+                        }
+                        val isConnectedHere = state.connected && state.tvIp == tv.ip &&
+                            state.tvBrand.equals(tv.brand, ignoreCase = true)
+                        val isConnectingHere = state.connectingIp == tv.ip
+                        val displayName = matchedSaved?.nickname?.takeIf { it.isNotBlank() } ?: tv.name
+                        val brandLabel = if (isSamsung) "Samsung" else "LG"
+
+                        Surface(
+                            onClick = {
+                                if (!isConnectedHere && !isConnectingHere) {
+                                    initialActiveId = state.activeProfileId
+                                    userInitiatedConnect = true
+                                    click { vm.connectDiscovered(tv) }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (isConnectedHere) AccentGreenSoft else SurfaceKey,
+                            border = BorderStroke(
+                                1.dp,
+                                when {
+                                    isConnectedHere -> AccentGreen.copy(alpha = 0.45f)
+                                    isConnectingHere -> AccentAmber.copy(alpha = 0.55f)
+                                    else -> Hairline.copy(alpha = 0.8f)
+                                }
+                            )
                         ) {
-                            Text(
-                                text = label,
-                                fontSize = 13.sp,
-                                fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (sel) AccentAmber else TextSecondary
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 13.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isConnectedHere) AccentGreen.copy(alpha = 0.16f) else SurfaceDeep),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Tv,
+                                        contentDescription = null,
+                                        tint = when {
+                                            isConnectedHere -> AccentGreen
+                                            isSamsung -> AccentAmber
+                                            else -> TextPrimary
+                                        },
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = displayName,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = buildString {
+                                            append(brandLabel)
+                                            append("  •  ")
+                                            append(tv.ip)
+                                            if (matchedSaved != null && !isConnectedHere) append("  •  Saved")
+                                        },
+                                        fontSize = 12.sp,
+                                        color = if (isConnectedHere) AccentGreen else TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                when {
+                                    isConnectingHere -> {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(20.dp),
+                                            strokeWidth = 2.dp,
+                                            color = AccentAmber
+                                        )
+                                    }
+                                    isConnectedHere -> {
+                                        SoftBadge(
+                                            text = "Connected",
+                                            color = AccentGreen,
+                                            bgColor = AccentGreen.copy(alpha = 0.18f)
+                                        )
+                                    }
+                                    else -> {
+                                        SoftBadge(
+                                            text = "Connect",
+                                            color = AccentAmber,
+                                            bgColor = AccentAmberSoft
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (!state.scanning && hasScannedOnce) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = SurfaceDeep,
+                    border = BorderStroke(1.dp, Hairline.copy(alpha = 0.7f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "No TVs found on this Wi-Fi",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "Make sure your LG or Samsung TV is turned on and connected to the same Wi-Fi network, or add its IP under Manual setup below.",
+                            fontSize = 12.sp,
+                            color = TextSecondary
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PillActionKey(
+                                label = "Scan again",
+                                icon = Icons.Rounded.Refresh,
+                                accent = true,
+                                onClick = { click { vm.scanLan() } }
+                            )
+                            PillActionKey(
+                                label = "Manual setup",
+                                icon = Icons.Rounded.Tune,
+                                onClick = { showAdvanced = true }
                             )
                         }
                     }
                 }
             }
 
-            // Saved Multi-Home TVs (MAC-keyed, with LG / SAMSUNG badge)
+            // SECTION 2: Saved TVs (Multi-home + Wake-on-LAN + Inline Rename)
             if (state.savedProfiles.isNotEmpty()) {
                 SectionTitle("Saved TVs")
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     state.savedProfiles.forEach { prof ->
-                        val active = state.connected && state.activeProfileId == prof.id
-                        FilterChip(
-                            selected = active,
+                        val isActive = state.connected && state.activeProfileId == prof.id
+                        val isConnectingHere = state.connectingIp == prof.ip && state.tvBrand.equals(prof.brand, ignoreCase = true)
+                        val isEditing = editingProfileId == prof.id
+                        val brandLabel = if (prof.isSamsung) "Samsung" else "LG"
+
+                        Surface(
                             onClick = {
-                                click { vm.connectSavedProfile(prof) }
-                                onDismiss()
+                                if (!isActive && !isConnectingHere && !isEditing) {
+                                    initialActiveId = state.activeProfileId
+                                    userInitiatedConnect = true
+                                    click { vm.connectSavedProfile(prof) }
+                                }
                             },
-                            leadingIcon = {
-                                SoftBadge(
-                                    text = if (prof.isSamsung) "SAMSUNG" else "LG",
-                                    color = if (prof.isSamsung) AccentAmber else TextSecondary,
-                                    bgColor = if (prof.isSamsung) AccentAmberSoft else SurfaceDeep
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = buildString {
-                                        append(prof.displayLabel)
-                                        if (prof.hasYouTube) append(" · YT")
-                                    },
-                                    fontSize = 12.sp
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = SurfaceKey,
-                                labelColor = TextPrimary,
-                                iconColor = TextSecondary,
-                                selectedContainerColor = AccentGreenSoft,
-                                selectedLabelColor = AccentGreen,
-                                selectedLeadingIconColor = AccentGreen
-                            ),
-                            border = null
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (isActive) AccentGreenSoft else SurfaceKey,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isActive) AccentGreen.copy(alpha = 0.45f) else Hairline.copy(alpha = 0.7f)
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = prof.displayLabel,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = buildString {
+                                                append(brandLabel)
+                                                if (prof.ip.isNotBlank()) append("  •  ${prof.ip}")
+                                                if (prof.hasYouTube) append("  •  YouTube")
+                                            },
+                                            fontSize = 12.sp,
+                                            color = if (isActive) AccentGreen else TextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    // 1-tap Rename button
+                                    IconButton(
+                                        onClick = {
+                                            if (isEditing) {
+                                                editingProfileId = null
+                                            } else {
+                                                editingProfileId = prof.id
+                                                editingName = prof.nickname
+                                            }
+                                        },
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Edit,
+                                            contentDescription = "Rename TV",
+                                            tint = TextSecondary,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+
+                                    // 1-tap Wake-on-LAN button for sleeping TVs with a saved MAC
+                                    if (!isActive && prof.mac.isNotBlank()) {
+                                        CircleIconKey(
+                                            icon = Icons.Rounded.Bolt,
+                                            contentDescription = "Wake TV",
+                                            size = 34.dp,
+                                            iconSize = 17.dp,
+                                            accent = true,
+                                            onClick = { click { vm.wakeProfile(prof) } }
+                                        )
+                                    }
+
+                                    // Right-most status / Disconnect action
+                                    if (isConnectingHere) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = AccentAmber
+                                        )
+                                    } else if (isActive) {
+                                        CircleIconKey(
+                                            icon = Icons.Rounded.LinkOff,
+                                            contentDescription = "Disconnect",
+                                            size = 34.dp,
+                                            iconSize = 17.dp,
+                                            danger = true,
+                                            onClick = { click { vm.disconnect() } }
+                                        )
+                                    }
+                                }
+
+                                if (isEditing) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        OutlinedTextField(
+                                            value = editingName,
+                                            onValueChange = { editingName = it },
+                                            label = { Text("Room name (e.g. Living Room)") },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = deckTextFieldColors(),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        PillActionKey(
+                                            label = "Save",
+                                            filledAccent = true,
+                                            onClick = {
+                                                click { vm.renameProfile(prof, editingName) }
+                                                editingProfileId = null
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // SECTION 3: Collapsible Manual Setup & Backup (Hidden by default so main view stays spotless!)
+            HorizontalDivider(color = Hairline.copy(alpha = 0.6f))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { showAdvanced = !showAdvanced }
+                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = null,
+                        tint = TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "Manual setup & backup",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "Enter IP, Wake-on-LAN MAC, PIN mode, or export TVs",
+                            fontSize = 11.sp,
+                            color = TextSecondary
                         )
                     }
                 }
+                Icon(
+                    imageVector = if (showAdvanced) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = if (showAdvanced) "Collapse" else "Expand",
+                    tint = TextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
             }
 
-            // Discovered TVs from SSDP (with LG / SAMSUNG badge & clean MAC/nickname reset!)
-            if (state.discovered.isNotEmpty()) {
-                SectionTitle("Found on this Wi-Fi")
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    state.discovered.forEach { tv ->
-                        val isSamsung = tv.brand.equals("samsung", ignoreCase = true)
-                        Surface(
-                            onClick = {
-                                click { vm.connectDiscovered(tv) }
-                                onDismiss()
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            color = AccentAmberSoft,
-                            border = BorderStroke(1.dp, AccentAmber.copy(alpha = 0.45f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                SoftBadge(
-                                    text = if (isSamsung) "SAMSUNG" else "LG",
-                                    color = if (isSamsung) AccentAmber else TextPrimary,
-                                    bgColor = SurfaceDeep.copy(alpha = 0.75f)
-                                )
-                                Text(
-                                    text = "${tv.name} (${tv.ip})",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = AccentAmber,
-                                    maxLines = 1
-                                )
+            AnimatedVisibility(visible = showAdvanced) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // Brand Selector: LG webOS | Samsung Tizen
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = SurfaceDeep
+                    ) {
+                        Row(Modifier.padding(3.dp)) {
+                            listOf("lg" to "LG webOS", "samsung" to "Samsung Tizen").forEach { (brandId, label) ->
+                                val sel = state.tvBrand.equals(brandId, ignoreCase = true)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(if (sel) SurfaceKey else SurfaceDeep)
+                                        .clickable { click { vm.updateBrand(brandId) } }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (sel) AccentAmber else TextSecondary
+                                    )
+                                }
                             }
                         }
                     }
-                }
-            }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = state.tvIp,
-                    onValueChange = vm::updateIp,
-                    label = { Text(if (state.tvBrand == "samsung") "Samsung TV IP address" else "LG TV IP address") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = deckTextFieldColors(),
-                    modifier = Modifier.weight(1f)
-                )
-                PillActionKey(
-                    label = "Pair",
-                    filledAccent = true,
-                    onClick = { click { vm.connect() } }
-                )
-            }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = state.tvIp,
+                            onValueChange = vm::updateIp,
+                            label = { Text(if (state.tvBrand == "samsung") "Samsung TV IP" else "LG TV IP") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = deckTextFieldColors(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        PillActionKey(
+                            label = "Connect",
+                            filledAccent = true,
+                            onClick = {
+                                initialActiveId = state.activeProfileId
+                                userInitiatedConnect = true
+                                click { vm.connect() }
+                            }
+                        )
+                    }
 
-            OutlinedTextField(
-                value = state.tvNickname,
-                onValueChange = vm::updateNickname,
-                label = { Text("Room / Home Name (e.g. Living Room, Cabin)") },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = deckTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = state.tvMac,
-                    onValueChange = vm::updateMac,
-                    label = { Text("MAC (Wake-on-LAN)") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = deckTextFieldColors(),
-                    modifier = Modifier.weight(1f)
-                )
-                PillActionKey(
-                    label = "Wake",
-                    icon = Icons.Rounded.Bolt,
-                    onClick = { click { vm.wakeTv() } }
-                )
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = state.useTls, onCheckedChange = vm::toggleTls)
-                Text(
-                    text = if (state.tvBrand == "samsung") "WSS :8002 (2018+ Token)" else "WSS :3001 (2021+)",
-                    fontSize = 12.sp,
-                    color = TextPrimary
-                )
-                if (state.tvBrand != "samsung") {
-                    Spacer(Modifier.width(12.dp))
-                    Checkbox(checked = state.usePinPairing, onCheckedChange = vm::togglePinPairing)
-                    Text("8-digit PIN", fontSize = 12.sp, color = TextPrimary)
-                }
-            }
-
-            if (state.awaitingPin) {
-                var pin by remember { mutableStateOf("") }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
-                        value = pin,
-                        onValueChange = { pin = it },
-                        label = { Text("8-digit PIN shown on TV") },
+                        value = state.tvNickname,
+                        onValueChange = vm::updateNickname,
+                        label = { Text("Room name (optional, e.g. Living Room)") },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         shape = RoundedCornerShape(12.dp),
                         colors = deckTextFieldColors(),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    PillActionKey(
-                        label = "Verify",
-                        filledAccent = true,
-                        onClick = { click { vm.submitPin(pin) } }
-                    )
-                }
-            }
 
-            // Backup & Restore TV Profiles (JSON via Android SAF — zero extra permissions!)
-            HorizontalDivider(color = Hairline.copy(alpha = 0.7f))
-            val ctx = LocalContext.current
-            val scope = rememberCoroutineScope()
-            val exportLauncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.CreateDocument("application/json")
-            ) { uri ->
-                if (uri != null) {
-                    scope.launch {
-                        runCatching {
-                            val json = vm.buildBackupJson()
-                            withContext(Dispatchers.IO) {
-                                ctx.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = state.tvMac,
+                            onValueChange = vm::updateMac,
+                            label = { Text("MAC address (for Wake-on-LAN)") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = deckTextFieldColors(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        PillActionKey(
+                            label = "Wake",
+                            icon = Icons.Rounded.Bolt,
+                            onClick = { click { vm.wakeTv() } }
+                        )
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(checked = state.useTls, onCheckedChange = vm::toggleTls)
+                            Text(
+                                text = if (state.tvBrand == "samsung") {
+                                    "Secure token connection (2018+ Samsung TVs)"
+                                } else {
+                                    "Encrypted connection (2021+ LG TVs)"
+                                },
+                                fontSize = 12.sp,
+                                color = TextPrimary
+                            )
+                        }
+                        if (state.tvBrand != "samsung") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(checked = state.usePinPairing, onCheckedChange = vm::togglePinPairing)
+                                Text("Pair with 8-digit PIN on TV", fontSize = 12.sp, color = TextPrimary)
                             }
                         }
                     }
-                }
-            }
-            val importLauncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.OpenDocument()
-            ) { uri ->
-                if (uri != null) {
-                    scope.launch {
-                        val json = withContext(Dispatchers.IO) {
-                            runCatching {
-                                ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                            }.getOrNull()
+
+                    // Backup & Restore TV Profiles (JSON via Android SAF)
+                    val ctx = LocalContext.current
+                    val scope = rememberCoroutineScope()
+                    val exportLauncher = rememberLauncherForActivityResult(
+                        contract = ActivityResultContracts.CreateDocument("application/json")
+                    ) { uri ->
+                        if (uri != null) {
+                            scope.launch {
+                                runCatching {
+                                    val json = vm.buildBackupJson()
+                                    withContext(Dispatchers.IO) {
+                                        ctx.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                                    }
+                                }
+                            }
                         }
-                        if (!json.isNullOrBlank()) vm.importBackupJson(json)
+                    }
+                    val importLauncher = rememberLauncherForActivityResult(
+                        contract = ActivityResultContracts.OpenDocument()
+                    ) { uri ->
+                        if (uri != null) {
+                            scope.launch {
+                                val json = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                                    }.getOrNull()
+                                }
+                                if (!json.isNullOrBlank()) vm.importBackupJson(json)
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PillActionKey(
+                            label = "Export backup",
+                            icon = Icons.Rounded.Upload,
+                            modifier = Modifier.weight(1f),
+                            onClick = { click { exportLauncher.launch("openlg-deck-backup.json") } }
+                        )
+                        PillActionKey(
+                            label = "Import backup",
+                            icon = Icons.Rounded.Download,
+                            modifier = Modifier.weight(1f),
+                            onClick = { click { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) } }
+                        )
                     }
                 }
-            }
-            SectionTitle("Backup & restore TVs")
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PillActionKey(
-                    label = "Export JSON",
-                    icon = Icons.Rounded.Upload,
-                    modifier = Modifier.weight(1f),
-                    onClick = { click { exportLauncher.launch("openlg-deck-backup.json") } }
-                )
-                PillActionKey(
-                    label = "Import JSON",
-                    icon = Icons.Rounded.Download,
-                    modifier = Modifier.weight(1f),
-                    onClick = { click { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) } }
-                )
             }
         }
     }

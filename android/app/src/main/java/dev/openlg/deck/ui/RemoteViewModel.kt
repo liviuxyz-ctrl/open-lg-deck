@@ -77,6 +77,9 @@ data class RemoteUiState(
     val usePinPairing: Boolean = false,
     val awaitingPin: Boolean = false,
     val connected: Boolean = false,
+    val connectingIp: String = "",
+    val pairingHint: String = "",
+    val connectError: String = "",
     val showConnectionPanel: Boolean = false,
     val scanning: Boolean = false,
     val discovered: List<DiscoveredTv> = emptyList(),
@@ -142,10 +145,16 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     init {
         client.onPairingPrompt = { mode ->
             val isPin = mode.equals("PIN", ignoreCase = true) || _ui.value.usePinPairing
+            val hint = if (isPin) {
+                "Enter the 8-digit PIN shown on your LG TV screen."
+            } else {
+                "Check your LG TV screen and select Accept."
+            }
             _ui.update { s ->
                 s.copy(
                     awaitingPin = isPin,
-                    status = if (isPin) "Type the 8-digit PIN shown on your LG TV!" else "Click ACCEPT on your LG TV screen!"
+                    pairingHint = hint,
+                    status = hint
                 )
             }
         }
@@ -392,20 +401,73 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun scanLan() = viewModelScope.launch {
-        _ui.update { it.copy(scanning = true, status = "Scanning Wi-Fi for LG & Samsung TVs...") }
+        if (_ui.value.scanning) return@launch
+        _ui.update { it.copy(scanning = true, connectError = "", status = "Scanning Wi-Fi for LG & Samsung TVs...") }
         runCatching { SsdpDiscovery.discover(getApplication()) }
             .onSuccess { list ->
                 _ui.update {
                     it.copy(
                         scanning = false,
                         discovered = list,
-                        status = if (list.isEmpty()) "No Smart TVs replied — enter IP manually" else "Found ${list.size} Smart TV(s)"
+                        status = if (list.isEmpty()) "No TVs found on this Wi-Fi" else "Found ${list.size} TV(s) on Wi-Fi"
                     )
                 }
             }
             .onFailure { err ->
                 _ui.update { it.copy(scanning = false, status = "Scan error: ${err.message}") }
             }
+    }
+
+    fun clearConnectError() {
+        _ui.update { it.copy(connectError = "") }
+    }
+
+    fun cancelConnect() {
+        client.disconnect()
+        samsungClient.disconnect()
+        _ui.update {
+            it.copy(
+                connectingIp = "",
+                pairingHint = "",
+                awaitingPin = false,
+                status = "Connection cancelled"
+            )
+        }
+    }
+
+    fun wakeProfile(profile: SavedTvProfile) = runSafe("Wake signal sent to ${profile.displayLabel}") {
+        if (profile.mac.isBlank()) error("No MAC address saved for ${profile.displayLabel}")
+        WakeOnLan.wake(profile.mac)
+    }
+
+    fun renameProfile(profile: SavedTvProfile, newName: String) = viewModelScope.launch {
+        val cleaned = newName.trim()
+        runCatching {
+            val (profs, updated) = store.upsertProfile(
+                explicitId = profile.id,
+                ip = profile.ip,
+                mac = profile.mac,
+                brand = profile.brand,
+                nickname = cleaned,
+                model = profile.model,
+                clientKey = profile.clientKey,
+                useTls = profile.useTls
+            )
+            _ui.update { s ->
+                val isActive = s.activeProfileId == updated.id
+                s.copy(
+                    savedProfiles = profs,
+                    tvNickname = if (isActive) cleaned else s.tvNickname,
+                    tvModelLabel = if (isActive) {
+                        buildString {
+                            if (cleaned.isNotBlank()) append("$cleaned · ")
+                            append(updated.model.ifBlank { updated.ip })
+                        }
+                    } else s.tvModelLabel,
+                    status = if (cleaned.isNotBlank()) "Renamed TV to $cleaned" else "Cleared TV nickname"
+                )
+            }
+        }
     }
 
     /** 1-tap connect to a newly discovered TV — never leaks the previous TV's MAC or Room Name! */
@@ -419,6 +481,17 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         val targetUseTls = matched?.useTls ?: tv.suggestedTls
         val targetMac = tv.mac.ifBlank { matched?.mac.orEmpty() }
         val targetNickname = matched?.nickname.orEmpty()
+        val isSamsung = tv.brand.equals("samsung", ignoreCase = true)
+        val hint = when {
+            isSamsung && matched?.clientKey.isNullOrBlank() ->
+                "Connecting to ${tv.name}. Grab your Samsung remote and select Allow on the TV."
+            isSamsung ->
+                "Reconnecting to ${tv.name}..."
+            !isSamsung && _ui.value.usePinPairing ->
+                "Connecting to ${tv.name}. Wait for the 8-digit PIN on your LG TV."
+            else ->
+                "Connecting to ${tv.name}. Select Accept on your TV if prompted."
+        }
 
         _ui.update {
             it.copy(
@@ -428,8 +501,11 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
                 tvNickname = targetNickname,
                 activeProfileId = matched?.id.orEmpty(),
                 useTls = targetUseTls,
-                usePinPairing = if (tv.brand == "samsung") false else it.usePinPairing,
-                status = "Connecting to ${tv.name} (${tv.ip})..."
+                usePinPairing = if (isSamsung) false else it.usePinPairing,
+                connectingIp = tv.ip,
+                pairingHint = hint,
+                connectError = "",
+                status = "Connecting to ${tv.name}..."
             )
         }
         connectInternal(
@@ -437,7 +513,7 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
             brand = tv.brand,
             useTls = targetUseTls,
             savedKey = matched?.clientKey.orEmpty(),
-            pairingType = if (tv.brand == "lg" && _ui.value.usePinPairing) "PIN" else "PROMPT",
+            pairingType = if (!isSamsung && _ui.value.usePinPairing) "PIN" else "PROMPT",
             forceFresh = false,
             expectedMac = matched?.mac.orEmpty(),
             profileHint = matched,
@@ -447,6 +523,11 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
 
     /** 1-tap connect to a specific saved TV profile (preserves its brand, MAC, clientKey & per-TV YouTube link). */
     fun connectSavedProfile(profile: SavedTvProfile) = viewModelScope.launch {
+        val hint = if (profile.isSamsung) {
+            "Connecting to ${profile.displayLabel}. Select Allow on your TV if prompted."
+        } else {
+            "Connecting to ${profile.displayLabel}..."
+        }
         _ui.update {
             it.copy(
                 tvIp = profile.ip,
@@ -455,7 +536,10 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
                 tvNickname = profile.nickname,
                 useTls = profile.useTls,
                 usePinPairing = if (profile.isSamsung) false else it.usePinPairing,
-                status = "Connecting to ${profile.displayLabel} (${profile.ip})..."
+                connectingIp = profile.ip,
+                pairingHint = hint,
+                connectError = "",
+                status = "Connecting to ${profile.displayLabel}..."
             )
         }
         connectInternal(
@@ -475,18 +559,23 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         val state = _ui.value
         val ip = (ipOverride ?: state.tvIp).trim()
         if (ip.isBlank()) {
-            _ui.update { it.copy(status = "Enter your TV's IP address first") }
+            _ui.update { it.copy(connectError = "Enter your TV's IP address first.", status = "Enter your TV's IP address first") }
             return@launch
         }
         val brand = state.tvBrand.ifBlank { "lg" }
+        val hint = when {
+            forceFresh -> "Re-pairing with expanded permissions. Select Accept on your TV."
+            brand == "samsung" -> "Connecting to Samsung TV ($ip). Select Allow on your TV."
+            state.usePinPairing -> "Connecting to LG TV ($ip). Wait for the 8-digit PIN on screen."
+            else -> "Connecting to LG TV ($ip). Select Accept on your TV if prompted."
+        }
         _ui.update {
             it.copy(
                 tvIp = ip,
-                status = when {
-                    forceFresh -> "Re-pairing with expanded permissions — Accept on TV"
-                    brand == "samsung" -> "Pairing with Samsung TV ($ip) — tap Allow on TV"
-                    else -> "Pairing with $ip..."
-                }
+                connectingIp = ip,
+                pairingHint = hint,
+                connectError = "",
+                status = hint
             )
         }
         val profiles = store.config.first().profiles
@@ -572,6 +661,9 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
                 _ui.update {
                     it.copy(
                         connected = true,
+                        connectingIp = "",
+                        pairingHint = "",
+                        connectError = "",
                         showConnectionPanel = false,
                         awaitingPin = false,
                         tvBrand = "samsung",
@@ -656,6 +748,9 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
             _ui.update {
                 it.copy(
                     connected = true,
+                    connectingIp = "",
+                    pairingHint = "",
+                    connectError = "",
                     showConnectionPanel = false,
                     awaitingPin = false,
                     tvBrand = "lg",
@@ -684,11 +779,15 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
             true
         }.onFailure { err ->
             if (!silentFail) {
+                val msg = err.message?.ifBlank { "Could not reach TV at $ip" } ?: "Could not reach TV at $ip"
                 _ui.update {
                     it.copy(
                         connected = false,
+                        connectingIp = "",
+                        pairingHint = "",
+                        connectError = msg,
                         awaitingPin = false,
-                        status = "${err.message}"
+                        status = msg
                     )
                 }
             }

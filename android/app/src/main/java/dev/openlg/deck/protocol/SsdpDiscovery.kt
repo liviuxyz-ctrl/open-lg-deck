@@ -60,7 +60,9 @@ object SsdpDiscovery {
     const val DIAL_ST = "urn:dial-multiscreen-org:service:dial:1"
 
     private val LEGACY_WEBOS_REGEX = Regex("webos[/\\s]?([1-4])\\b", RegexOption.IGNORE_CASE)
-    private val SAMSUNG_PORT_REGEX = Regex(":(8001|8002|9197|7676)(?:/|$)")
+    private val SAMSUNG_PORT_REGEX = Regex(":(8001|8002|9197|7676|55000)(?:/|$)")
+    private val XML_FRIENDLY_NAME_REGEX = Regex("<friendlyName>\\s*([^<]+?)\\s*</friendlyName>", RegexOption.IGNORE_CASE)
+    private val XML_MODEL_NAME_REGEX = Regex("<modelName>\\s*([^<]+?)\\s*</modelName>", RegexOption.IGNORE_CASE)
 
     private val probeHttp: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(1500, TimeUnit.MILLISECONDS)
@@ -97,10 +99,10 @@ object SsdpDiscovery {
                 val sweepHits = sweepDeferred.await()
                 val merged = mergeDiscoveredTvs(ssdpHits, sweepHits)
 
-                // Enrich any Samsung TVs missing REST metadata (model, wifiMac, TokenAuthSupport)
+                // Enrich any Samsung TVs with REST metadata (:8001/api/v2/) or UPnP XML friendlyName (SHP/Legacy models)
                 merged.map { tv ->
                     async {
-                        if (tv.brand == "samsung" && (tv.mac.isBlank() || tv.name.startsWith("Samsung Smart TV"))) {
+                        if (tv.brand == "samsung" && (tv.mac.isBlank() || tv.name.startsWith("Samsung Smart TV") || tv.name.startsWith("SHP", true))) {
                             val info = fetchSamsungRestInfo(tv.ip)
                             if (info != null) {
                                 tv.copy(
@@ -109,7 +111,15 @@ object SsdpDiscovery {
                                     tokenAuthSupport = info.tokenAuthSupport,
                                     suggestedTls = info.tokenAuthSupport
                                 )
-                            } else tv
+                            } else {
+                                val upnpName = fetchUpnpFriendlyName(tv.location)
+                                val hasLegacy55000 = isTcpPortOpen(tv.ip, 55000, 450)
+                                tv.copy(
+                                    name = upnpName ?: "Samsung TV (${tv.ip})",
+                                    tokenAuthSupport = !hasLegacy55000 && tv.tokenAuthSupport,
+                                    suggestedTls = !hasLegacy55000 && tv.suggestedTls
+                                )
+                            }
                         } else tv
                     }
                 }.awaitAll()
@@ -246,8 +256,9 @@ object SsdpDiscovery {
     }
 
     private suspend fun probeHostForTv(ip: String, connectTimeoutMs: Int): DiscoveredTv? = coroutineScope {
-        // Probe Samsung (:8001) and LG (:3001 WSS, :3000 WS) concurrently per host so dead IPs finish in 1 timeout window
+        // Probe Samsung Tizen (:8001), Samsung Legacy SHP (:55000), and LG webOS (:3001 WSS, :3000 WS) concurrently
         val p8001 = async { isTcpPortOpen(ip, 8001, connectTimeoutMs) }
+        val p55000 = async { isTcpPortOpen(ip, 55000, connectTimeoutMs) }
         val p3001 = async { isTcpPortOpen(ip, 3001, connectTimeoutMs) }
         val p3000 = async { isTcpPortOpen(ip, 3000, connectTimeoutMs) }
 
@@ -263,6 +274,15 @@ object SsdpDiscovery {
                     suggestedTls = info.tokenAuthSupport
                 )
             }
+        }
+        if (p55000.await()) {
+            return@coroutineScope DiscoveredTv(
+                ip = ip,
+                name = "Samsung TV ($ip)",
+                brand = "samsung",
+                tokenAuthSupport = false,
+                suggestedTls = false
+            )
         }
         val lg3001 = p3001.await()
         val lg3000 = p3000.await()
@@ -311,6 +331,32 @@ object SsdpDiscovery {
             }
         }
         return byIp.values.toList()
+    }
+
+    fun fetchUpnpFriendlyName(locationUrl: String): String? {
+        if (locationUrl.isBlank() || !locationUrl.startsWith("http", ignoreCase = true)) return null
+        return runCatching {
+            val req = Request.Builder()
+                .url(locationUrl)
+                .header("User-Agent", "OpenLGDeck/0.3")
+                .get()
+                .build()
+            probeHttp.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@runCatching null
+                parseUpnpFriendlyName(res.body?.string().orEmpty())
+            }
+        }.getOrNull()
+    }
+
+    fun parseUpnpFriendlyName(xml: String): String? {
+        if (xml.isBlank()) return null
+        val friendly = XML_FRIENDLY_NAME_REGEX.find(xml)?.groupValues?.getOrNull(1)?.trim()
+        val model = XML_MODEL_NAME_REGEX.find(xml)?.groupValues?.getOrNull(1)?.trim()
+        return when {
+            !friendly.isNullOrBlank() -> friendly
+            !model.isNullOrBlank() -> "Samsung $model"
+            else -> null
+        }
     }
 
     fun fetchSamsungRestInfo(ip: String): SamsungRestDeviceInfo? = runCatching {
@@ -395,15 +441,20 @@ object SsdpDiscovery {
             SAMSUNG_PORT_REGEX.containsMatchIn(location)
 
         if (isSamsung) {
-            val cleanName = server.takeIf { it.isNotBlank() && !it.startsWith("Linux", true) }
-                ?: "Samsung Smart TV ($remoteIp)"
+            val isLegacyShp = server.contains("SHP", ignoreCase = true)
+            val cleanName = server.takeIf {
+                it.isNotBlank() &&
+                    !it.startsWith("Linux", true) &&
+                    !it.startsWith("SHP", true) &&
+                    !it.contains("UPnP", true)
+            } ?: "Samsung Smart TV ($remoteIp)"
             return DiscoveredTv(
                 ip = remoteIp,
                 name = cleanName,
                 location = location,
                 brand = "samsung",
-                tokenAuthSupport = true,
-                suggestedTls = true
+                tokenAuthSupport = !isLegacyShp,
+                suggestedTls = !isLegacyShp
             )
         }
 
