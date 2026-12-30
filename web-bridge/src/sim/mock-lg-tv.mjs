@@ -337,7 +337,8 @@ export function createMockLgTv({ host = '127.0.0.1', port = 0, name = 'LG OLED C
       return new Promise((resolve) => {
         server.listen(port, host, () => {
           actualPort = server.address().port;
-          resolve({ host, port: actualPort });
+          // Brief settle for WSL2 mirrored-loopback ephemeral port registration
+          setTimeout(() => resolve({ host, port: actualPort }), 30);
         });
       });
     },
