@@ -178,5 +178,127 @@ class OpenLgProtocolTest {
         val (reimported, count2) = TvProfileCodec.importFromJson(emptyList(), androidBackup, nowMs = 6000L)
         assertEquals(1, count2)
         assertEquals("Living Room", reimported[0].nickname)
+        assertEquals("lg", reimported[0].brand)
+    }
+
+    @Test
+    fun ssdpDiscovery_detectsLgLegacyAndSamsungTizen() {
+        val lgOld = """
+            HTTP/1.1 200 OK
+            ST: urn:lge-com:service:webos-second-screen:1
+            SERVER: Linux/3.10.19-32.afro.5 UPnP/1.0 LGE WebOS/4.1.0
+            LOCATION: http://192.168.1.108:1500/desc.xml
+        """.trimIndent()
+        val parsedLgOld = SsdpDiscovery.parseResponse(lgOld, "192.168.1.108")!!
+        assertEquals("lg", parsedLgOld.brand)
+        assertFalse(parsedLgOld.suggestedTls)
+
+        val samsungResp = """
+            HTTP/1.1 200 OK
+            ST: urn:samsung.com:device:RemoteControlReceiver:1
+            USN: uuid:1234::urn:samsung.com:device:RemoteControlReceiver:1
+            LOCATION: http://192.168.1.77:9197/dmr
+        """.trimIndent()
+        val parsedSamsung = SsdpDiscovery.parseResponse(samsungResp, "192.168.1.77")!!
+        assertEquals("samsung", parsedSamsung.brand)
+        assertTrue(parsedSamsung.suggestedTls)
+
+        val restJson = """
+            {
+              "device": {
+                "name": "[TV] Samsung Q60A",
+                "modelName": "QE55Q60AAUXXH",
+                "wifiMac": "aa:bb:cc:77:88:99",
+                "TokenAuthSupport": "true"
+              }
+            }
+        """.trimIndent()
+        val info = SsdpDiscovery.parseSamsungDeviceInfoJson(restJson)!!
+        assertEquals("[TV] Samsung Q60A", info.displayName)
+        assertEquals("AA:BB:CC:77:88:99", info.wifiMac)
+        assertTrue(info.tokenAuthSupport)
+    }
+
+    @Test
+    fun samsungTvClient_buildsUrlsKeysTextAndAppPayloads() {
+        val wssUrl = SamsungTvClient.buildWsUrl("192.168.1.77", useTls = true, savedToken = "98765432")
+        assertTrue(wssUrl.startsWith("wss://192.168.1.77:8002/api/v2/channels/samsung.remote.control?name="))
+        assertTrue(wssUrl.contains("&token=98765432"))
+
+        val wsUrl = SamsungTvClient.buildWsUrl("192.168.1.77", useTls = false, savedToken = "ignored")
+        assertTrue(wsUrl.startsWith("ws://192.168.1.77:8001/api/v2/channels/samsung.remote.control?name="))
+        assertFalse(wsUrl.contains("token="))
+
+        assertEquals("KEY_RETURN", SamsungTvClient.mapButtonToSamsungKey("BACK"))
+        assertEquals("KEY_VOLUP", SamsungTvClient.mapButtonToSamsungKey("VOLUP"))
+        assertEquals("KEY_5", SamsungTvClient.mapButtonToSamsungKey("5"))
+
+        val keyPayload = SamsungTvClient.buildRemoteKeyPayload("KEY_UP")
+        assertEquals("ms.remote.control", keyPayload.getString("method"))
+        assertEquals("KEY_UP", keyPayload.getJSONObject("params").getString("DataOfCmd"))
+        assertEquals("SendRemoteKey", keyPayload.getJSONObject("params").getString("TypeOfRemote"))
+
+        val textPayload = SamsungTvClient.buildTextInputPayload("hello")
+        assertEquals("SendInputString", textPayload.getJSONObject("params").getString("TypeOfRemote"))
+        assertEquals("aGVsbG8=", textPayload.getJSONObject("params").getString("Cmd"))
+
+        val appPayload = SamsungTvClient.buildAppLaunchPayload("111299001912")
+        assertEquals("ed.apps.launch", appPayload.getJSONObject("params").getString("event"))
+        assertEquals("111299001912", appPayload.getJSONObject("params").getJSONObject("data").getString("appId"))
+    }
+
+    @Test
+    fun savedTvProfile_persistsBrandAndDefaultsLegacyToLg() {
+        val (profiles, sam) = TvProfileCodec.upsertProfile(
+            existingList = emptyList(),
+            ip = "192.168.1.77",
+            mac = "AA:BB:CC:77:88:99",
+            brand = "samsung",
+            nickname = "Bedroom Samsung",
+            clientKey = "sam-tok-1",
+            useTls = true,
+            nowMs = 7000L
+        )
+        assertTrue(sam.isSamsung)
+        val roundTrip = TvProfileCodec.parse(TvProfileCodec.serialize(profiles))
+        assertEquals("samsung", roundTrip[0].brand)
+        assertEquals("sam-tok-1", roundTrip[0].clientKey)
+
+        // Legacy profile without `brand` field defaults cleanly to "lg"
+        val legacyJson = """[{"id":"AA:BB:CC:11:22:33","ip":"192.168.1.50","mac":"AA:BB:CC:11:22:33","clientKey":"lg-key"}]"""
+        val parsedLegacy = TvProfileCodec.parse(legacyJson)
+        assertEquals("lg", parsedLegacy[0].brand)
+        assertFalse(parsedLegacy[0].isSamsung)
+    }
+
+    @Test
+    fun subnetSweepHelpers_filterPrivateLanAndMergeSsdpWithTcpHits() {
+        assertEquals("192.168.0", SsdpDiscovery.extractPrivateLanPrefix("192.168.0.42"))
+        assertEquals("10.0.1", SsdpDiscovery.extractPrivateLanPrefix("10.0.1.9"))
+        assertEquals("172.16.5", SsdpDiscovery.extractPrivateLanPrefix("172.16.5.20"))
+        // Must reject Tailscale 100.x, loopback, link-local, and public IPs
+        assertNull(SsdpDiscovery.extractPrivateLanPrefix("100.85.19.101"))
+        assertNull(SsdpDiscovery.extractPrivateLanPrefix("127.0.0.1"))
+        assertNull(SsdpDiscovery.extractPrivateLanPrefix("169.254.1.2"))
+        assertNull(SsdpDiscovery.extractPrivateLanPrefix("172.32.0.1"))
+        assertNull(SsdpDiscovery.extractPrivateLanPrefix("8.8.8.8"))
+
+        // Rejects non-Samsung JSON on :8001 without a "device" block
+        assertNull(SsdpDiscovery.parseSamsungDeviceInfoJson("""{"status":"ok"}"""))
+
+        val merged = SsdpDiscovery.mergeDiscoveredTvs(
+            ssdpHits = listOf(
+                DiscoveredTv(ip = "192.168.0.108", name = "Living Room LG", brand = "lg", suggestedTls = false)
+            ),
+            sweepHits = listOf(
+                DiscoveredTv(ip = "192.168.0.108", name = "LG webOS TV (192.168.0.108)", brand = "lg", suggestedTls = false),
+                DiscoveredTv(ip = "192.168.0.77", name = "[TV] Samsung Q60A", mac = "AA:BB:CC:77:88:99", brand = "samsung", suggestedTls = true)
+            )
+        )
+        assertEquals(2, merged.size)
+        // SSDP richer name preserved for .108; sweep-only Samsung TV added for .77
+        assertEquals("Living Room LG", merged[0].name)
+        assertEquals("[TV] Samsung Q60A", merged[1].name)
+        assertEquals("AA:BB:CC:77:88:99", merged[1].mac)
     }
 }

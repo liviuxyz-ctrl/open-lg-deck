@@ -233,8 +233,10 @@ class WebOsClient {
 
                 when (type) {
                     "response" -> {
-                        if (id == "register_0" && payload.has("pairingType")) {
-                            onPairingPrompt?.invoke(payload.optString("pairingType"))
+                        val isPinMode = pairingType.equals("PIN", ignoreCase = true)
+                        if (id == "register_0" && (payload.has("pairingType") || isPinMode)) {
+                            val mode = payload.optString("pairingType").ifBlank { if (isPinMode) "PIN" else "PROMPT" }
+                            onPairingPrompt?.invoke(mode)
                         } else {
                             pending.remove(id)?.complete(payload)
                             subscriptions[id]?.let { cb -> runCatching { cb(payload) } }
@@ -256,7 +258,7 @@ class WebOsClient {
             }
         })
 
-        val registered = withTimeout(45_000) { regDeferred.await() }
+        val registered = withTimeout(90_000) { regDeferred.await() }
         val newKey = registered.optString("client-key", clientKey)
         clientKey = newKey
         newKey
@@ -306,7 +308,11 @@ class WebOsClient {
     }
 
     // --- 🔐 PIN Pairing (`ssap://pairing/setPin`) ---
-    suspend fun submitPin(pin: String) = request("ssap://pairing/setPin", JSONObject().put("pin", pin.trim()))
+    suspend fun submitPin(pin: String): JSONObject {
+        val digits = pin.replace(Regex("\\D+"), "")
+        require(digits.isNotEmpty()) { "Enter the 8-digit PIN shown on your LG TV" }
+        return request("ssap://pairing/setPin", JSONObject().put("pin", digits))
+    }
 
     // --- 🔊 Audio & Output Routing ---
     suspend fun getVolume(): Pair<Int, Boolean> {
