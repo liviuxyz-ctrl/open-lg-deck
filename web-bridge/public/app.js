@@ -426,22 +426,36 @@ $('#btn-toggle-numpad').addEventListener('click', () => {
 // --- Connection, PIN Pairing, Scan LAN & Wake-on-LAN ---
 
 $('#btn-scan').addEventListener('click', async () => {
-  flash('Scanning local network for LG webOS TVs…');
+  flash('Scanning local Wi-Fi (SSDP + /24 TCP sweep) for LG & Samsung TVs…');
   try {
     const { devices } = await api('/api/discover');
+    const savedHtml = (state.savedTvs || [])
+      .map((t) => {
+        const active = state.profileId && state.profileId === t.id;
+        const label = t.nickname || t.model || t.host;
+        const brandTag = t.brand === 'samsung' ? 'SAMSUNG · ' : '';
+        const ytTag = t.youtube?.screenId ? ' · YT' : '';
+        return `<button class="hw-chip ${active ? 'is-selected' : ''}" type="button" data-pick-ip="${esc(t.host || '')}" data-pick-mac="${esc(t.mac || '')}" data-pick-profile="${esc(t.id || '')}" data-pick-brand="${esc(t.brand || 'lg')}" data-pick-tls="${t.useTls ? '1' : '0'}" title="Saved: ${esc(t.mac || t.host || '')}">
+          <span class="led ${active ? 'led-emerald' : 'led-amber'}" aria-hidden="true"></span>
+          <span>Saved: ${esc(brandTag + label)}</span>
+          <span class="mono muted-note">${esc(t.host || '')}${ytTag}</span>
+        </button>`;
+      })
+      .join('');
+    const foundHtml = devices
+      .map(
+        (d) => `<button class="hw-chip" type="button" data-pick-ip="${esc(d.ip)}" data-pick-mac="${esc(d.mac || '')}" data-pick-brand="${esc(d.brand || 'lg')}" data-pick-tls="${d.useTls ? '1' : '0'}" data-pick-name="${esc(d.name || '')}">
+          <span class="led led-emerald" aria-hidden="true"></span>
+          <span>${d.brand === 'samsung' ? 'SAMSUNG' : 'LG'} · ${esc(d.name || 'Smart TV')}</span>
+          <span class="mono muted-note">${esc(d.ip)}</span>
+        </button>`
+      )
+      .join('');
     $('#discovered-list').dataset.hasScanResults = '1';
-    $('#discovered-list').innerHTML = devices.length
-      ? devices
-          .map(
-            (d) => `<button class="hw-chip" type="button" data-pick-ip="${esc(d.ip)}" data-pick-mac="${esc(d.mac || '')}" data-pick-brand="${esc(d.brand || 'lg')}" data-pick-tls="${d.useTls ? '1' : '0'}" data-pick-name="${esc(d.name || '')}">
-              <span class="led led-emerald" aria-hidden="true"></span>
-              <span>${d.brand === 'samsung' ? 'SAMSUNG' : 'LG'} · ${esc(d.name || 'Smart TV')}</span>
-              <span class="mono muted-note">${esc(d.ip)}</span>
-            </button>`
-          )
-          .join('')
-      : '<span class="muted-note">No LG or Samsung TVs replied to SSDP — enter the TV IP address manually.</span>';
-    flash(`LAN scan complete: ${devices.length} device(s) found.`);
+    $('#discovered-list').innerHTML =
+      (foundHtml || '<span class="muted-note">No awake LG/Samsung TVs found on this LAN right now (turn TV on or tap Wake TV).</span>') +
+      savedHtml;
+    flash(`LAN scan complete: ${devices.length} awake TV(s) found.`);
   } catch (err) {
     flash(`Scan failed: ${err.message}`);
   }
