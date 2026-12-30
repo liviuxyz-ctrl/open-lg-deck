@@ -82,10 +82,11 @@ async function loadSavedTvsList() {
         .map((t) => {
           const active = state.profileId && state.profileId === t.id;
           const label = t.nickname || t.model || t.host;
+          const brandTag = t.brand === 'samsung' ? 'SAMSUNG · ' : '';
           const ytTag = t.youtube?.screenId ? ' · YT' : '';
-          return `<button class="hw-chip ${active ? 'is-selected' : ''}" type="button" data-pick-ip="${esc(t.host || '')}" data-pick-mac="${esc(t.mac || '')}" data-pick-profile="${esc(t.id || '')}" data-pick-tls="${t.useTls ? '1' : '0'}" title="${esc(t.mac || t.host || '')}">
+          return `<button class="hw-chip ${active ? 'is-selected' : ''}" type="button" data-pick-ip="${esc(t.host || '')}" data-pick-mac="${esc(t.mac || '')}" data-pick-profile="${esc(t.id || '')}" data-pick-brand="${esc(t.brand || 'lg')}" data-pick-tls="${t.useTls ? '1' : '0'}" title="${esc(t.mac || t.host || '')}">
             <span class="led ${active ? 'led-emerald' : 'led-amber'}" aria-hidden="true"></span>
-            <span>${esc(label)}</span>
+            <span>${esc(brandTag + label)}</span>
             <span class="mono muted-note">${esc(t.host || '')}${ytTag}</span>
           </button>`;
         })
@@ -428,17 +429,18 @@ $('#btn-scan').addEventListener('click', async () => {
   flash('Scanning local network for LG webOS TVs…');
   try {
     const { devices } = await api('/api/discover');
+    $('#discovered-list').dataset.hasScanResults = '1';
     $('#discovered-list').innerHTML = devices.length
       ? devices
           .map(
-            (d) => `<button class="hw-chip" type="button" data-pick-ip="${esc(d.ip)}" data-pick-mac="${esc(d.mac || '')}">
+            (d) => `<button class="hw-chip" type="button" data-pick-ip="${esc(d.ip)}" data-pick-mac="${esc(d.mac || '')}" data-pick-brand="${esc(d.brand || 'lg')}" data-pick-tls="${d.useTls ? '1' : '0'}" data-pick-name="${esc(d.name || '')}">
               <span class="led led-emerald" aria-hidden="true"></span>
-              <span>${esc(d.name || 'LG webOS TV')}</span>
+              <span>${d.brand === 'samsung' ? 'SAMSUNG' : 'LG'} · ${esc(d.name || 'Smart TV')}</span>
               <span class="mono muted-note">${esc(d.ip)}</span>
             </button>`
           )
           .join('')
-      : '<span class="muted-note">No LG TVs replied to SSDP — enter the TV IP address manually.</span>';
+      : '<span class="muted-note">No LG or Samsung TVs replied to SSDP — enter the TV IP address manually.</span>';
     flash(`LAN scan complete: ${devices.length} device(s) found.`);
   } catch (err) {
     flash(`Scan failed: ${err.message}`);
@@ -447,6 +449,7 @@ $('#btn-scan').addEventListener('click', async () => {
 
 $('#btn-connect').addEventListener('click', async () => {
   const host = $('#ip-input').value.trim();
+  const brand = $('#brand-select')?.value || 'lg';
   const useTls = $('#tls-check').checked;
   const pairingType = $('#pair-mode').value;
   const mac = $('#wol-mac-input').value.trim();
@@ -463,7 +466,7 @@ $('#btn-connect').addEventListener('click', async () => {
   try {
     const res = await api('/api/connect', {
       method: 'POST',
-      body: { host, useTls, pairingType, mac, profileId: state.pendingProfileId || '' },
+      body: { host, brand, useTls, pairingType, mac, profileId: state.pendingProfileId || '' },
     });
     state.pendingProfileId = '';
 
@@ -621,7 +624,12 @@ document.body.addEventListener('click', async (e) => {
       flash('Custom macro deleted.');
     } else if (btn.dataset.pickIp) {
       $('#ip-input').value = btn.dataset.pickIp;
-      if (btn.dataset.pickMac) $('#wol-mac-input').value = btn.dataset.pickMac;
+      // Clear stale MAC & Room Name when picking a newly discovered TV so we never collide with another saved TV!
+      $('#wol-mac-input').value = btn.dataset.pickMac || '';
+      if (!btn.dataset.pickProfile && $('#room-name-input')) {
+        $('#room-name-input').value = btn.dataset.pickName || '';
+      }
+      if (btn.dataset.pickBrand && $('#brand-select')) $('#brand-select').value = btn.dataset.pickBrand;
       if (btn.dataset.pickTls !== undefined) $('#tls-check').checked = btn.dataset.pickTls === '1';
       state.pendingProfileId = btn.dataset.pickProfile || '';
       $('#btn-connect').click();

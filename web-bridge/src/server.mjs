@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { discoverLgTvs } from './protocol/ssdp.mjs';
 import { sendWakeOnLan } from './protocol/wol.mjs';
 import { WebOsClient } from './protocol/webos-client.mjs';
+import { SamsungTvClient } from './protocol/samsung-client.mjs';
 import { BUILTIN_MACROS, runMacro } from './protocol/macros.mjs';
 import { YouTubeLoungeClient } from './protocol/yt-lounge.mjs';
 import { YouTubeAdGuard } from './protocol/ad-guard.mjs';
@@ -355,23 +356,35 @@ export function createBridgeServer({ host = '0.0.0.0', port = 4173, demo = false
           mac: body.mac || '',
           host: targetHost,
         });
+        const brand = body.brand || matched?.brand || (targetPort === 8001 || targetPort === 8002 ? 'samsung' : 'lg');
+        const resolvedPort = Number(
+          body.port || (brand === 'samsung' ? (body.useTls === false ? 8001 : 8002) : (body.useTls ? 3001 : (mockInfo?.port || 3000)))
+        );
         const savedKey = body.forceFresh ? '' : (body.clientKey || matched?.clientKey || '');
 
-        const client = new WebOsClient({
-          host: targetHost,
-          port: targetPort,
-          useTls: Boolean(body.useTls),
-          clientKey: savedKey,
-          pairingType: body.pairingType || 'PROMPT',
-          forcePairing: Boolean(body.forceFresh),
-        });
+        const client = brand === 'samsung'
+          ? new SamsungTvClient({
+              host: targetHost,
+              port: resolvedPort,
+              useTls: body.useTls !== false,
+              clientKey: savedKey,
+            })
+          : new WebOsClient({
+              host: targetHost,
+              port: resolvedPort,
+              useTls: Boolean(body.useTls),
+              clientKey: savedKey,
+              pairingType: body.pairingType || 'PROMPT',
+              forcePairing: Boolean(body.forceFresh),
+            });
         const reg = await client.connect();
         activeClient = client;
         activeTarget = {
           profileId: matched?.id || '',
+          brand,
           host: targetHost,
-          port: targetPort,
-          useTls: Boolean(body.useTls),
+          port: client.port,
+          useTls: Boolean(client.useTls),
           mac: normalizeMac(body.mac) || matched?.mac || '',
           nickname: matched?.nickname || '',
           pairingType: body.pairingType || 'PROMPT',
@@ -392,9 +405,10 @@ export function createBridgeServer({ host = '0.0.0.0', port = 4173, demo = false
             storePath,
             {
               profileId: isOtherTv ? '' : (matched?.id || ''),
+              brand,
               host: targetHost,
-              port: targetPort,
-              useTls: Boolean(body.useTls),
+              port: client.port,
+              useTls: Boolean(client.useTls),
               pairingType: body.pairingType || 'PROMPT',
               mac: realMac,
               wifiMac: ident.wifiMac || undefined,
@@ -1259,7 +1273,9 @@ export function createBridgeServer({ host = '0.0.0.0', port = 4173, demo = false
       const listenInfo = await new Promise((resolve) => {
         server.listen(port, host, () => {
           const addr = server.address();
-          resolve({ host: addr.address, port: addr.port, mockInfo });
+          const done = () => resolve({ host: addr.address, port: addr.port, mockInfo });
+          if (port === 0) setTimeout(done, 30);
+          else done();
         });
       });
 
@@ -1285,14 +1301,22 @@ export function createBridgeServer({ host = '0.0.0.0', port = 4173, demo = false
             for (const tv of candidates) {
               if (activeClient?.connected) break;
               try {
-                const client = new WebOsClient({
-                  host: tv.host,
-                  port: Number(tv.port || (tv.useTls ? 3001 : 3000)),
-                  useTls: Boolean(tv.useTls),
-                  clientKey: tv.clientKey,
-                  pairingType: tv.pairingType || 'PROMPT',
-                });
-                await client.connect({ timeoutMs: 2500 });
+                const tvBrand = tv.brand || (Number(tv.port) === 8001 || Number(tv.port) === 8002 ? 'samsung' : 'lg');
+                const client = tvBrand === 'samsung'
+                  ? new SamsungTvClient({
+                      host: tv.host,
+                      port: Number(tv.port || (tv.useTls === false ? 8001 : 8002)),
+                      useTls: tv.useTls !== false,
+                      clientKey: tv.clientKey,
+                    })
+                  : new WebOsClient({
+                      host: tv.host,
+                      port: Number(tv.port || (tv.useTls ? 3001 : 3000)),
+                      useTls: Boolean(tv.useTls),
+                      clientKey: tv.clientKey,
+                      pairingType: tv.pairingType || 'PROMPT',
+                    });
+                await client.connect({ timeoutMs: 2500, authTimeoutMs: 3000 });
                 const ident = await readConnectedTvIdentity(client);
                 // Guard against two different homes sharing the same LAN IP (e.g. 192.168.1.42!)
                 if (isDifferentHardwareMac(tv.mac, ident.mac)) {

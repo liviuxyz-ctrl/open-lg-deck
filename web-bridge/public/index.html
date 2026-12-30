@@ -58,16 +58,20 @@
     <section id="conn-drawer" class="conn-drawer hidden" aria-label="TV connection settings">
       <div class="drawer-grid">
         <div class="drawer-group">
-          <label class="field-label" for="ip-input">TV address</label>
+          <label class="field-label" for="ip-input">TV address (LG webOS &amp; Samsung Tizen)</label>
           <div class="field-row">
+            <select id="brand-select" class="hw-select" aria-label="TV brand">
+              <option value="lg">LG webOS</option>
+              <option value="samsung">Samsung Tizen</option>
+            </select>
             <input id="ip-input" class="hw-input mono" type="text" placeholder="192.168.1.42" autocomplete="off" />
             <select id="pair-mode" class="hw-select" aria-label="Pairing mode">
               <option value="PROMPT">Prompt</option>
               <option value="PIN">8-Digit PIN</option>
             </select>
-            <label class="hw-check" title="Use encrypted wss:// on port 3001">
+            <label class="hw-check" title="Use encrypted wss:// (LG :3001 / Samsung :8002)">
               <input id="tls-check" type="checkbox" />
-              <span class="mono">:3001</span>
+              <span class="mono">TLS</span>
             </label>
             <button id="btn-connect" class="hw-btn hw-btn-amber" type="button">Connect</button>
             <button id="btn-disconnect" class="hw-btn" type="button">Disconnect</button>
