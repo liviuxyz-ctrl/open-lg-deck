@@ -288,7 +288,7 @@ class YouTubeLoungeClient(private val scope: CoroutineScope) {
         val builder = "$LOUNGE_BASE/bc/bind".toHttpUrl().newBuilder()
             .addQueryParameter("device", "REMOTE_CONTROL")
             .addQueryParameter("id", "openlg-deck-android")
-            .addQueryParameter("name", "OpenLG Deck")
+            .addQueryParameter("name", "OpenTV Deck")
             .addQueryParameter("mdx-version", "3")
             .addQueryParameter("loungeIdToken", loungeToken)
             .addQueryParameter("VER", "8")

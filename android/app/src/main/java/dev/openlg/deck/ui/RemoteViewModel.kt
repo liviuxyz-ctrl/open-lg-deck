@@ -70,6 +70,8 @@ data class RemoteUiState(
     val tvIp: String = "",
     val tvMac: String = "",
     val tvBrand: String = "lg", // "lg" or "samsung"
+    val samsungLegacyMode: Boolean = false,
+    val samsungTransportLabel: String = "",
     val tvNickname: String = "",
     val activeProfileId: String = "",
     val savedProfiles: List<SavedTvProfile> = emptyList(),
@@ -667,6 +669,8 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
                         showConnectionPanel = false,
                         awaitingPin = false,
                         tvBrand = "samsung",
+                        samsungLegacyMode = samsungClient.isLegacyMode,
+                        samsungTransportLabel = samsungClient.activeTransportLabel,
                         activeProfileId = savedProfile.id,
                         savedProfiles = updatedProfiles,
                         tvIp = savedProfile.ip,
@@ -754,6 +758,8 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
                     showConnectionPanel = false,
                     awaitingPin = false,
                     tvBrand = "lg",
+                    samsungLegacyMode = false,
+                    samsungTransportLabel = "",
                     activeProfileId = savedProfile.id,
                     savedProfiles = updatedProfiles,
                     tvIp = savedProfile.ip,
@@ -854,6 +860,8 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         _ui.update {
             it.copy(
                 connected = false,
+                samsungLegacyMode = false,
+                samsungTransportLabel = "",
                 activeProfileId = "",
                 status = "Disconnected from TV"
             )
@@ -1404,7 +1412,7 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     fun sendToast(msg: String) = runSafe("Toast beamed to TV!") { client.createToast(msg) }
 
     fun sendAlert(title: String, msg: String) = runSafe("Popped TV Alert dialog!") {
-        client.createAlert(title = title.ifBlank { "OpenLG Deck" }, message = msg)
+        client.createAlert(title = title.ifBlank { "OpenTV Deck" }, message = msg)
     }
 
     fun runMacro(macro: TvMacro) = runSafe("Ran ${macro.name}!") { MacroEngine.run(client, macro) }
