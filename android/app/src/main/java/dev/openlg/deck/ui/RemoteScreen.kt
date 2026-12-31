@@ -146,20 +146,28 @@ private val ENERGY_MODES = listOf("off", "min", "med", "max", "auto")
 private val SOUND_MODES = listOf("standard", "cinema", "music", "sports", "clearVoice3", "game")
 
 private data class NavTab(val label: String, val icon: ImageVector)
-private val NAV_TABS = listOf(
+private val LG_NAV_TABS = listOf(
     NavTab("Remote", Icons.Rounded.SettingsRemote),
-    NavTab("Touch", Icons.Rounded.TouchApp),
-    NavTab("YouTube", Icons.Rounded.PlayCircle),
     NavTab("Channels", Icons.Rounded.Tv),
-    NavTab("Deck", Icons.Rounded.GridView)
+    NavTab("YouTube", Icons.Rounded.PlayCircle),
+    NavTab("More", Icons.Rounded.Tune)
+)
+private val SAMSUNG_NAV_TABS = listOf(
+    NavTab("Remote", Icons.Rounded.SettingsRemote),
+    NavTab("Guide", Icons.Rounded.Dialpad),
+    NavTab("YouTube", Icons.Rounded.PlayCircle),
+    NavTab("More", Icons.Rounded.Tune)
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RemoteApp(vm: RemoteViewModel) {
     val state by vm.ui.collectAsState()
+    val isSamsung = state.tvBrand.equals("samsung", ignoreCase = true)
+    val navTabs = if (isSamsung) SAMSUNG_NAV_TABS else LG_NAV_TABS
     var selectedTab by remember { mutableIntStateOf(0) }
     var showConnectSheet by remember { mutableStateOf(false) }
+    var showTrackpadSheet by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val haptics = LocalHapticFeedback.current
 
@@ -210,13 +218,13 @@ fun RemoteApp(vm: RemoteViewModel) {
                         horizontalArrangement = Arrangement.SpaceAround,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        NAV_TABS.forEachIndexed { idx, tab ->
+                        navTabs.forEachIndexed { idx, tab ->
                             val selected = selectedTab == idx
                             Column(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable { click { selectedTab = idx } }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
@@ -297,16 +305,26 @@ fun RemoteApp(vm: RemoteViewModel) {
                         }
                     }
 
-                    // Two clean circular hardware power/OLED keys
+                    // Brand-aware hardware top keys: LG gets [OLED Off, Power]; Samsung gets [Source, Power]
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CircleIconKey(
-                            icon = if (state.screenOn) Icons.Rounded.Bedtime else Icons.Rounded.WbSunny,
-                            contentDescription = "Toggle OLED screen",
-                            size = 40.dp,
-                            iconSize = 19.dp,
-                            accent = !state.screenOn,
-                            onClick = { click { vm.toggleOledScreen() } }
-                        )
+                        if (isSamsung) {
+                            CircleIconKey(
+                                icon = Icons.Rounded.SettingsInputHdmi,
+                                contentDescription = "Switch HDMI source",
+                                size = 40.dp,
+                                iconSize = 19.dp,
+                                onClick = { click { vm.sendButton("SOURCE") } }
+                            )
+                        } else {
+                            CircleIconKey(
+                                icon = if (state.screenOn) Icons.Rounded.Bedtime else Icons.Rounded.WbSunny,
+                                contentDescription = "Toggle OLED screen",
+                                size = 40.dp,
+                                iconSize = 19.dp,
+                                accent = !state.screenOn,
+                                onClick = { click { vm.toggleOledScreen() } }
+                            )
+                        }
                         CircleIconKey(
                             icon = Icons.Rounded.PowerSettingsNew,
                             contentDescription = "Power off",
@@ -318,14 +336,29 @@ fun RemoteApp(vm: RemoteViewModel) {
                     }
                 }
 
-                // Active Tab Canvas (fills ~88% of screen!)
+                // Active Tab Canvas — Brand-Aware 4-Tab Architecture
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     when (selectedTab) {
-                        0 -> RemoteTab(state, vm, ::click, onOpenConnect = { showConnectSheet = true })
-                        1 -> TouchTab(state, vm, ::click)
+                        0 -> RemoteTab(
+                            state = state,
+                            vm = vm,
+                            click = ::click,
+                            onOpenConnect = { showConnectSheet = true },
+                            onOpenTrackpad = { showTrackpadSheet = true }
+                        )
+                        1 -> if (isSamsung) {
+                            SamsungGuideTab(state, vm, ::click, onOpenConnect = { showConnectSheet = true })
+                        } else {
+                            ExpertChannelsTab(state, vm, ::click)
+                        }
                         2 -> YouTubeLiveTab(state, vm, ::click)
-                        3 -> ExpertChannelsTab(state, vm, ::click)
-                        4 -> DeckTab(state, vm, ::click)
+                        else -> MoreTab(
+                            state = state,
+                            vm = vm,
+                            click = ::click,
+                            onOpenConnect = { showConnectSheet = true },
+                            onOpenTrackpad = { showTrackpadSheet = true }
+                        )
                     }
                 }
             }
@@ -340,11 +373,29 @@ fun RemoteApp(vm: RemoteViewModel) {
                 onDismiss = { showConnectSheet = false }
             )
         }
+
+        // Slide-Up LG Magic Trackpad + Keyboard + Beam Sheet (1 tap from Remote or More!)
+        if (showTrackpadSheet) {
+            ModalBottomSheet(
+                onDismissRequest = { showTrackpadSheet = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = SurfaceDeep
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(540.dp)
+                        .navigationBarsPadding()
+                ) {
+                    TouchTab(state, vm, ::click)
+                }
+            }
+        }
     }
 }
 
 // =========================================================================
-// TAB 1: REMOTE — Ergonomic Single-Viewport Physical Remote
+// TAB 1: REMOTE — Brand-Aware Ergonomic Single-Viewport Physical Remote
 // =========================================================================
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -353,8 +404,10 @@ private fun RemoteTab(
     state: RemoteUiState,
     vm: RemoteViewModel,
     click: (() -> Unit) -> Unit,
-    onOpenConnect: () -> Unit
+    onOpenConnect: () -> Unit,
+    onOpenTrackpad: () -> Unit
 ) {
+    val isSamsung = state.tvBrand.equals("samsung", ignoreCase = true)
     var showNumpadSheet by remember { mutableStateOf(false) }
     var showAudioSheet by remember { mutableStateOf(false) }
 
@@ -365,7 +418,7 @@ private fun RemoteTab(
         verticalArrangement = Arrangement.SpaceBetween,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Quiet Now Playing Strip (1 sleek row)
+        // Quiet Now Playing / Connection Status Strip
         if (state.connected) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
@@ -384,11 +437,16 @@ private fun RemoteTab(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(Icons.Rounded.Tv, contentDescription = null, tint = AccentAmber, modifier = Modifier.size(16.dp))
-                        val chSuffix = if (state.foregroundAppId == "com.webos.app.livetv" && state.currentChannel.number.isNotBlank()) {
-                            "  #${state.currentChannel.number} ${state.currentChannel.name}"
-                        } else ""
+                        val stripText = if (isSamsung) {
+                            state.samsungTransportLabel.ifBlank { "Samsung TV connected" }
+                        } else {
+                            val chSuffix = if (state.foregroundAppId == "com.webos.app.livetv" && state.currentChannel.number.isNotBlank()) {
+                                "  #${state.currentChannel.number} ${state.currentChannel.name}"
+                            } else ""
+                            "${state.foregroundAppLabel}$chSuffix"
+                        }
                         Text(
-                            text = "${state.foregroundAppLabel}$chSuffix",
+                            text = stripText,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             color = TextPrimary,
@@ -396,15 +454,23 @@ private fun RemoteTab(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (state.foregroundAppId.isNotBlank()) {
-                            IconButton(onClick = { click { vm.closeApp(state.foregroundAppId) } }, modifier = Modifier.size(28.dp)) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Close app", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                    if (!isSamsung) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (state.foregroundAppId.isNotBlank()) {
+                                IconButton(onClick = { click { vm.closeApp(state.foregroundAppId) } }, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Close app", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                            IconButton(onClick = { click { vm.refreshTvInfo() } }, modifier = Modifier.size(28.dp)) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "Sync", tint = TextSecondary, modifier = Modifier.size(16.dp))
                             }
                         }
-                        IconButton(onClick = { click { vm.refreshTvInfo() } }, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Sync", tint = TextSecondary, modifier = Modifier.size(16.dp))
-                        }
+                    } else {
+                        SoftBadge(
+                            text = if (state.samsungLegacyMode) "LEGACY" else "TIZEN",
+                            color = AccentAmber,
+                            bgColor = AccentAmberSoft
+                        )
                     }
                 }
             }
@@ -507,7 +573,11 @@ private fun RemoteTab(
                         Icon(Icons.Rounded.Add, contentDescription = "Volume up", tint = TextPrimary)
                     }
                     Text(
-                        text = if (state.muted) "MUTE" else "${state.volume}%",
+                        text = when {
+                            state.muted -> "MUTE"
+                            isSamsung -> "VOL"
+                            else -> "${state.volume}%"
+                        },
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = FontFamily.Monospace,
@@ -519,26 +589,59 @@ private fun RemoteTab(
                 }
             }
 
-            // Center Stack: Mute + Audio Output + Numpad
+            // Center 2x2 Brand-Aware Cluster:
+            // LG: [Mute, Trackpad] / [Audio Output, Numpad]
+            // Samsung: [Mute, Source] / [Guide, Numpad]
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                CircleIconKey(
-                    icon = if (state.muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
-                    contentDescription = "Mute",
-                    size = 48.dp,
-                    danger = state.muted,
-                    onClick = { click { vm.toggleMute() } }
-                )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircleIconKey(
-                        icon = Icons.Rounded.Speaker,
-                        contentDescription = "Audio output",
+                        icon = if (state.muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                        contentDescription = "Mute",
                         size = 44.dp,
                         iconSize = 19.dp,
-                        onClick = { click { showAudioSheet = true } }
+                        danger = state.muted,
+                        onClick = { click { vm.toggleMute() } }
                     )
+                    if (isSamsung) {
+                        CircleIconKey(
+                            icon = Icons.Rounded.SettingsInputHdmi,
+                            contentDescription = "Source",
+                            size = 44.dp,
+                            iconSize = 19.dp,
+                            onClick = { click { vm.sendButton("SOURCE") } }
+                        )
+                    } else {
+                        CircleIconKey(
+                            icon = Icons.Rounded.TouchApp,
+                            contentDescription = "Trackpad and keyboard",
+                            size = 44.dp,
+                            iconSize = 19.dp,
+                            accent = true,
+                            onClick = { click { onOpenTrackpad() } }
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (isSamsung) {
+                        CircleIconKey(
+                            icon = Icons.Rounded.Tv,
+                            contentDescription = "TV Guide",
+                            size = 44.dp,
+                            iconSize = 19.dp,
+                            onClick = { click { vm.sendButton("GUIDE") } }
+                        )
+                    } else {
+                        CircleIconKey(
+                            icon = Icons.Rounded.Speaker,
+                            contentDescription = "Audio output",
+                            size = 44.dp,
+                            iconSize = 19.dp,
+                            onClick = { click { showAudioSheet = true } }
+                        )
+                    }
                     CircleIconKey(
                         icon = Icons.Rounded.Dialpad,
                         contentDescription = "Numpad",
@@ -931,12 +1034,19 @@ private fun TouchTab(state: RemoteUiState, vm: RemoteViewModel, click: (() -> Un
 }
 
 // =========================================================================
-// TAB 5: DECK — Clean Apps, HDMI Inputs & Sheet-Based Tools
+// TAB 4: MORE — Brand-Aware Tools, Inputs & Apps (Zero dead LG-only rows on Samsung!)
 // =========================================================================
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DeckTab(state: RemoteUiState, vm: RemoteViewModel, click: (() -> Unit) -> Unit) {
+private fun MoreTab(
+    state: RemoteUiState,
+    vm: RemoteViewModel,
+    click: (() -> Unit) -> Unit,
+    onOpenConnect: () -> Unit,
+    onOpenTrackpad: () -> Unit
+) {
+    val isSamsung = state.tvBrand.equals("samsung", ignoreCase = true)
     var activeSheet by remember { mutableStateOf<String?>(null) }
     var appSearch by remember { mutableStateOf("") }
     val filteredApps = remember(state.apps, appSearch) {
@@ -950,120 +1060,208 @@ private fun DeckTab(state: RemoteUiState, vm: RemoteViewModel, click: (() -> Uni
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Grouped Tools Panel (clean iOS/Material settings list -> each opens a crisp ModalBottomSheet!)
-        item {
-            SoftPanel {
-                DeckListRow(
-                    icon = Icons.Rounded.Tune,
-                    title = "Picture & sound",
-                    subtitle = "Backlight, brightness, contrast, energy & sound mode",
-                    onClick = { click { activeSheet = "settings" } }
-                )
-                HorizontalDivider(color = Hairline.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 14.dp))
-                DeckListRow(
-                    icon = Icons.Rounded.Bolt,
-                    title = "Macros & sleep timer",
-                    subtitle = "One-tap routines and OLED auto-off timer",
-                    badge = if (state.sleepEndsAtMs != null) "ACTIVE" else null,
-                    onClick = { click { activeSheet = "macros" } }
-                )
-                HorizontalDivider(color = Hairline.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 14.dp))
-                DeckListRow(
-                    icon = Icons.Rounded.ChatBubbleOutline,
-                    title = "TV toast & alert dialog",
-                    subtitle = "Send on-screen notifications or modal prompts",
-                    onClick = { click { activeSheet = "alerts" } }
-                )
-                HorizontalDivider(color = Hairline.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 14.dp))
-                DeckListRow(
-                    icon = Icons.Rounded.Memory,
-                    title = "System apps & telemetry",
-                    subtitle = "Hidden webOS apps, hardware MACs, live event log",
-                    badge = if (state.systemApps.isNotEmpty()) "${state.systemApps.size}" else null,
-                    onClick = {
-                        click {
-                            if (state.connected && state.systemApps.isEmpty() && !state.loadingExpert) vm.loadExpertData()
-                            activeSheet = "telemetry"
-                        }
-                    }
-                )
-                HorizontalDivider(color = Hairline.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 14.dp))
-                DeckListRow(
-                    icon = Icons.Rounded.Bluetooth,
-                    title = "Bluetooth HID remote",
-                    subtitle = "Control TVs or PCs without Wi-Fi",
-                    onClick = { click { activeSheet = "bt" } }
-                )
-            }
-        }
-
-        // HDMI Inputs strip
-        if (state.inputs.isNotEmpty()) {
+        if (isSamsung) {
+            // Samsung Tools — ONLY features that actually work on Samsung TVs!
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle("HDMI inputs")
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        state.inputs.forEach { input ->
-                            PillActionKey(
-                                label = input.label,
-                                icon = Icons.Rounded.SettingsInputHdmi,
-                                onClick = { click { vm.switchInput(input.id) } }
-                            )
-                        }
+                SoftPanel {
+                    if (!state.samsungLegacyMode) {
+                        DeckListRow(
+                            icon = Icons.Rounded.Keyboard,
+                            title = "TV keyboard",
+                            subtitle = "Type text directly into Samsung search fields",
+                            onClick = { click { activeSheet = "samsung_kb" } }
+                        )
+                        HorizontalDivider(color = Hairline.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 14.dp))
                     }
-                }
-            }
-        }
-
-        // Installed TV Apps (clean 2-column grid)
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionTitle("TV apps (${filteredApps.size})")
-                if (state.apps.size > 6) {
-                    OutlinedTextField(
-                        value = appSearch,
-                        onValueChange = { appSearch = it },
-                        placeholder = { Text("Filter apps", fontSize = 13.sp, color = TextSecondary) },
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp)) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = deckTextFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
+                    if (state.tvMac.isNotBlank()) {
+                        DeckListRow(
+                            icon = Icons.Rounded.Bolt,
+                            title = "Wake TV (Wake-on-LAN)",
+                            subtitle = "Send wake packet to ${state.tvMac}",
+                            onClick = { click { vm.wakeTv() } }
+                        )
+                        HorizontalDivider(color = Hairline.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 14.dp))
+                    }
+                    DeckListRow(
+                        icon = Icons.Rounded.Memory,
+                        title = "TV info & activity",
+                        subtitle = state.samsungTransportLabel.ifBlank { "Model, IP, MAC, and connection log" },
+                        onClick = { click { activeSheet = "telemetry" } }
+                    )
+                    HorizontalDivider(color = Hairline.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 14.dp))
+                    DeckListRow(
+                        icon = Icons.Rounded.Bluetooth,
+                        title = "Bluetooth remote (no Wi-Fi)",
+                        subtitle = "Pair over Bluetooth as a keyboard & mouse",
+                        onClick = { click { activeSheet = "bt" } }
+                    )
+                    HorizontalDivider(color = Hairline.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 14.dp))
+                    DeckListRow(
+                        icon = Icons.Rounded.WifiFind,
+                        title = "Switch or add TV",
+                        subtitle = "Scan Wi-Fi, manage saved TVs, or export backup",
+                        onClick = { click { onOpenConnect() } }
                     )
                 }
             }
-        }
 
-        if (filteredApps.isEmpty()) {
+            // Hardware Volume Keys toggle right in More for Samsung
             item {
-                Text(
-                    text = if (state.connected) "No matching apps." else "Connect to your LG TV to load installed apps.",
-                    fontSize = 13.sp,
-                    color = TextSecondary
-                )
-            }
-        } else {
-            items(filteredApps.chunked(2)) { pair ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    pair.forEach { app ->
-                        val running = state.foregroundAppId == app.id
-                        PillActionKey(
-                            label = app.title,
-                            icon = Icons.Rounded.Apps,
-                            accent = running,
-                            modifier = Modifier.weight(1f).height(46.dp),
-                            onClick = { click { vm.launchApp(app.id) } }
+                SoftPanel {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.PhoneAndroid, contentDescription = null, tint = AccentAmber, modifier = Modifier.size(20.dp))
+                            Column {
+                                Text("Hardware volume keys", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+                                Text("Use phone side buttons for TV volume", fontSize = 12.sp, color = TextSecondary)
+                            }
+                        }
+                        Switch(
+                            checked = state.volumeRockerHijack,
+                            onCheckedChange = { click { vm.toggleVolumeRockerHijack(it) } },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = SurfaceDeep,
+                                checkedTrackColor = AccentAmber,
+                                uncheckedThumbColor = TextSecondary,
+                                uncheckedTrackColor = SurfaceKey
+                            )
                         )
                     }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        } else {
+            // LG webOS Tools — Full LG Suite + Trackpad & Keyboard
+            item {
+                SoftPanel {
+                    DeckListRow(
+                        icon = Icons.Rounded.TouchApp,
+                        title = "Trackpad & keyboard",
+                        subtitle = "Magic cursor, typing, and beam web links",
+                        onClick = { click { onOpenTrackpad() } }
+                    )
+                    HorizontalDivider(color = Hairline.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 14.dp))
+                    DeckListRow(
+                        icon = Icons.Rounded.Tune,
+                        title = "Picture & sound",
+                        subtitle = "Backlight, brightness, contrast, energy & sound mode",
+                        onClick = { click { activeSheet = "settings" } }
+                    )
+                    HorizontalDivider(color = Hairline.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 14.dp))
+                    DeckListRow(
+                        icon = Icons.Rounded.Bolt,
+                        title = "Macros & sleep timer",
+                        subtitle = "One-tap routines and OLED auto-off timer",
+                        badge = if (state.sleepEndsAtMs != null) "ACTIVE" else null,
+                        onClick = { click { activeSheet = "macros" } }
+                    )
+                    HorizontalDivider(color = Hairline.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 14.dp))
+                    DeckListRow(
+                        icon = Icons.Rounded.ChatBubbleOutline,
+                        title = "TV toast & alert dialog",
+                        subtitle = "Send on-screen notifications or modal prompts",
+                        onClick = { click { activeSheet = "alerts" } }
+                    )
+                    HorizontalDivider(color = Hairline.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 14.dp))
+                    DeckListRow(
+                        icon = Icons.Rounded.Memory,
+                        title = "System apps & TV info",
+                        subtitle = "Hidden webOS apps, hardware MACs, live event log",
+                        badge = if (state.systemApps.isNotEmpty()) "${state.systemApps.size}" else null,
+                        onClick = {
+                            click {
+                                if (state.connected && state.systemApps.isEmpty() && !state.loadingExpert) vm.loadExpertData()
+                                activeSheet = "telemetry"
+                            }
+                        }
+                    )
+                    HorizontalDivider(color = Hairline.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 14.dp))
+                    DeckListRow(
+                        icon = Icons.Rounded.Bluetooth,
+                        title = "Bluetooth remote (no Wi-Fi)",
+                        subtitle = "Control TVs or PCs over Bluetooth HID",
+                        onClick = { click { activeSheet = "bt" } }
+                    )
+                }
+            }
+
+            // HDMI Inputs strip (LG)
+            if (state.inputs.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionTitle("HDMI inputs")
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            state.inputs.forEach { input ->
+                                PillActionKey(
+                                    label = input.label,
+                                    icon = Icons.Rounded.SettingsInputHdmi,
+                                    onClick = { click { vm.switchInput(input.id) } }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Installed LG TV Apps (clean 2-column grid)
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle("TV apps (${filteredApps.size})")
+                    if (state.apps.size > 6) {
+                        OutlinedTextField(
+                            value = appSearch,
+                            onValueChange = { appSearch = it },
+                            placeholder = { Text("Filter apps", fontSize = 13.sp, color = TextSecondary) },
+                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp)) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = deckTextFieldColors(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
+            if (filteredApps.isEmpty()) {
+                item {
+                    Text(
+                        text = if (state.connected) "No matching apps." else "Connect to your TV to load installed apps.",
+                        fontSize = 13.sp,
+                        color = TextSecondary
+                    )
+                }
+            } else {
+                items(filteredApps.chunked(2)) { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        pair.forEach { app ->
+                            val running = state.foregroundAppId == app.id
+                            PillActionKey(
+                                label = app.title,
+                                icon = Icons.Rounded.Apps,
+                                accent = running,
+                                modifier = Modifier.weight(1f).height(46.dp),
+                                onClick = { click { vm.launchApp(app.id) } }
+                            )
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -1078,6 +1276,45 @@ private fun DeckTab(state: RemoteUiState, vm: RemoteViewModel, click: (() -> Uni
         "alerts" -> AlertsToastSheet(vm, click) { activeSheet = null }
         "telemetry" -> TelemetrySystemAppsSheet(state, vm, click) { activeSheet = null }
         "bt" -> BluetoothHidSheet(state, vm, click) { activeSheet = null }
+        "samsung_kb" -> {
+            var kbText by remember { mutableStateOf("") }
+            ModalBottomSheet(
+                onDismissRequest = { activeSheet = null },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = SurfaceCard
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 20.dp).padding(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("Samsung TV keyboard", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    OutlinedTextField(
+                        value = kbText,
+                        onValueChange = { kbText = it },
+                        label = { Text("Type into TV search bar") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = deckTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PillActionKey(label = "Back", icon = Icons.AutoMirrored.Rounded.Backspace, modifier = Modifier.weight(1f), onClick = { click { vm.backspace() } })
+                        PillActionKey(label = "Enter", icon = Icons.AutoMirrored.Rounded.KeyboardReturn, modifier = Modifier.weight(1f), onClick = { click { vm.sendEnter() } })
+                        PillActionKey(
+                            label = "Send",
+                            filledAccent = true,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                if (kbText.isNotEmpty()) {
+                                    click { vm.sendText(kbText) }
+                                    kbText = ""
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1928,7 +2165,7 @@ private fun AlertsToastSheet(
     onDismiss: () -> Unit
 ) {
     var toastMsg by remember { mutableStateOf("") }
-    var alertTitle by remember { mutableStateOf("OpenLG Deck") }
+    var alertTitle by remember { mutableStateOf("OpenTV Deck") }
     var alertMsg by remember { mutableStateOf("") }
 
     ModalBottomSheet(
@@ -2025,12 +2262,23 @@ private fun TelemetrySystemAppsSheet(
             modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("Hardware & system apps", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+            val isSamsung = state.tvBrand.equals("samsung", ignoreCase = true)
+            Text(
+                text = if (isSamsung) "TV info & activity" else "Hardware & system apps",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary
+            )
             InfoPair("Model", state.systemInfo.modelName.ifBlank { state.tvModelLabel.ifBlank { "-" } })
-            InfoPair("Wi-Fi MAC", state.connectionInfo.wifiMac.ifBlank { "-" })
-            InfoPair("Wired MAC", state.connectionInfo.wiredMac.ifBlank { "-" })
-            InfoPair("P2P MAC", state.connectionInfo.p2pMac.ifBlank { "-" })
-            InfoPair("Power / Audio", "${state.powerState.ifBlank { "-" }}  ${state.soundOutput.ifBlank { "-" }}")
+            InfoPair("IP address", state.tvIp.ifBlank { "-" })
+            InfoPair("Wi-Fi MAC", state.connectionInfo.wifiMac.ifBlank { state.tvMac.ifBlank { "-" } })
+            if (isSamsung) {
+                InfoPair("Protocol", state.samsungTransportLabel.ifBlank { "-" })
+            } else {
+                InfoPair("Wired MAC", state.connectionInfo.wiredMac.ifBlank { "-" })
+                InfoPair("P2P MAC", state.connectionInfo.p2pMac.ifBlank { "-" })
+                InfoPair("Power / Audio", "${state.powerState.ifBlank { "-" }}  ${state.soundOutput.ifBlank { "-" }}")
+            }
 
             if (state.eventFeed.isNotEmpty()) {
                 HorizontalDivider(color = Hairline)
@@ -2044,23 +2292,25 @@ private fun TelemetrySystemAppsSheet(
                 }
             }
 
-            HorizontalDivider(color = Hairline)
-            SectionTitle("System apps (${filtered.size})")
-            OutlinedTextField(
-                value = search,
-                onValueChange = { search = it },
-                placeholder = { Text("Search hidden/system apps", fontSize = 13.sp, color = TextSecondary) },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = deckTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
-            )
-            filtered.take(30).forEach { app ->
-                PillActionKey(
-                    label = "${app.title} (${app.id})",
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { click { vm.launchApp(app.id) } }
+            if (!isSamsung) {
+                HorizontalDivider(color = Hairline)
+                SectionTitle("System apps (${filtered.size})")
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    placeholder = { Text("Search hidden/system apps", fontSize = 13.sp, color = TextSecondary) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = deckTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
                 )
+                filtered.take(30).forEach { app ->
+                    PillActionKey(
+                        label = "${app.title} (${app.id})",
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { click { vm.launchApp(app.id) } }
+                    )
+                }
             }
         }
     }

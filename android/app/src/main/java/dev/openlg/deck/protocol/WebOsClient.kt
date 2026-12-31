@@ -558,7 +558,7 @@ class WebOsClient {
     suspend fun createToast(message: String) = request("ssap://system.notifications/createToast", JSONObject().put("message", message))
 
     suspend fun createAlert(
-        title: String = "OpenLG Deck",
+        title: String = "OpenTV Deck",
         message: String,
         buttons: List<String> = listOf("Got it!", "Dismiss")
     ): JSONObject {
@@ -569,7 +569,7 @@ class WebOsClient {
         return request(
             "ssap://system.notifications/createAlert",
             JSONObject()
-                .put("title", title.ifBlank { "OpenLG Deck" })
+                .put("title", title.ifBlank { "OpenTV Deck" })
                 .put("message", message)
                 .put("modal", true)
                 .put("buttons", btns)

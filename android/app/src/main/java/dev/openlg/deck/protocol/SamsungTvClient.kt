@@ -43,7 +43,7 @@ val SAMSUNG_POPULAR_APPS = listOf(
  */
 class SamsungTvClient {
     companion object {
-        const val DEFAULT_CLIENT_NAME = "OpenLG Deck"
+        const val DEFAULT_CLIENT_NAME = "OpenTV Deck"
         const val LEGACY_APP_STRING = "iphone.livingroom.iapp.samsung"
         const val LEGACY_55000_TOKEN = "legacy-55000"
         const val WS_8001_TOKEN = "ws-8001"
@@ -175,6 +175,9 @@ class SamsungTvClient {
                 "MENU" -> "KEY_MENU"
                 "INFO" -> "KEY_INFO"
                 "LIST", "GUIDE" -> "KEY_GUIDE"
+                "CHLIST", "CH_LIST" -> "KEY_CH_LIST"
+                "PRECH", "PREVCH" -> "KEY_PRECH"
+                "CONTENTS", "SMARTHUB" -> "KEY_CONTENTS"
                 "DASH", "MINUS" -> "KEY_MINUS"
                 "SOURCE", "HDMI" -> "KEY_SOURCE"
                 "POWER", "OFF" -> "KEY_POWER"
@@ -212,6 +215,10 @@ class SamsungTvClient {
 
     @Volatile
     var isLegacyMode: Boolean = false
+        private set
+
+    @Volatile
+    var activeTransportLabel: String = ""
         private set
 
     @Volatile
@@ -306,6 +313,7 @@ class SamsungTvClient {
                         }
                         token = resolved
                         isLegacyMode = false
+                        activeTransportLabel = if (useTls) "Tizen WSS :8002" else "Tizen WS :8001"
                         isConnected = true
                         if (!ready.isCompleted) ready.complete(resolved)
                     }
@@ -369,6 +377,7 @@ class SamsungTvClient {
                     legacyHost = host
                     legacyLocalIp = localIp
                     isLegacyMode = true
+                    activeTransportLabel = "Legacy SHP :55000"
                     isConnected = true
                     token = LEGACY_55000_TOKEN
                     return LEGACY_55000_TOKEN
@@ -389,6 +398,7 @@ class SamsungTvClient {
         legacyHost = host
         legacyLocalIp = localIp
         isLegacyMode = true
+        activeTransportLabel = "Legacy SHP :55000"
         isConnected = true
         token = LEGACY_55000_TOKEN
         return LEGACY_55000_TOKEN
@@ -434,6 +444,7 @@ class SamsungTvClient {
     private fun disconnectSilent() {
         isConnected = false
         isLegacyMode = false
+        activeTransportLabel = ""
         socket?.close(1000, "bye")
         socket = null
         runCatching { legacySocket?.close() }

@@ -145,7 +145,7 @@ class BluetoothHidRemote(private val context: Context) {
         if (!hasPermission()) return
 
         val sdpSettings = BluetoothHidDeviceAppSdpSettings(
-            "OpenLG Deck",
+            "OpenTV Deck",
             "Tactile Wireless Mouse & Keyboard Remote",
             "OpenLG",
             BluetoothHidDevice.SUBCLASS1_COMBO,

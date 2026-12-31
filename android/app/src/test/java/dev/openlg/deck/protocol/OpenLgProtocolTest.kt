@@ -232,6 +232,9 @@ class OpenLgProtocolTest {
         assertEquals("KEY_RETURN", SamsungTvClient.mapButtonToSamsungKey("BACK"))
         assertEquals("KEY_VOLUP", SamsungTvClient.mapButtonToSamsungKey("VOLUP"))
         assertEquals("KEY_5", SamsungTvClient.mapButtonToSamsungKey("5"))
+        assertEquals("KEY_PRECH", SamsungTvClient.mapButtonToSamsungKey("PRECH"))
+        assertEquals("KEY_CH_LIST", SamsungTvClient.mapButtonToSamsungKey("CHLIST"))
+        assertEquals("KEY_CONTENTS", SamsungTvClient.mapButtonToSamsungKey("SMARTHUB"))
 
         val keyPayload = SamsungTvClient.buildRemoteKeyPayload("KEY_UP")
         assertEquals("ms.remote.control", keyPayload.getString("method"))
