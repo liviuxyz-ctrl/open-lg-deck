@@ -112,11 +112,16 @@ function probeTcpPort(host, port, timeoutMs = 320) {
 }
 
 /**
- * Compute private LAN /24 prefixes (192.168.x, 10.x.x, 172.16-31.x) — skips Tailscale 100.x & link-local 169.254.x.
+ * Compute private LAN /24 prefixes (192.168.x, 10.x.x, 172.16-31.x).
+ * Skips Docker/container/VPN virtual interfaces (docker*, br-*, veth*, virbr*, tailscale*, wg*, tun*)
+ * so Scan LAN never wastes seconds sweeping dead container subnets!
  */
+const IGNORED_IFACE_RE = /^(lo|docker\d*|br-|veth|virbr|podman|cni|flannel|tailscale|wg\d*|tun\d*|tap\d*|zt|loopback)/i;
+
 export function getLocalLanPrefixes() {
   const prefixes = new Set();
-  for (const addrs of Object.values(os.networkInterfaces())) {
+  for (const [iface, addrs] of Object.entries(os.networkInterfaces())) {
+    if (IGNORED_IFACE_RE.test(iface)) continue;
     for (const a of addrs || []) {
       if (a.family !== 'IPv4' || a.internal) continue;
       const ip = a.address;
